@@ -1,3 +1,4 @@
+
 # CAIRA — Collective AI Research Associates
 
 A persistent four-role research loop: thinker → mentor → critic → auditor. CAIRA explores three starting approaches, then develops one path for up to five cycles before switching. It stops at your cycle limit, a blocking error, manual pause, or when every path is finished or needs new evidence. Choose 0 cycles for no numerical limit; historical branches are retained.
@@ -33,4 +34,5 @@ This is adaptive research memory, not model training. It cannot guarantee origin
 Free accounts and selected free model IDs remain essential. Live API integrations and real Cloudflare deployment need owner accounts; the test suite uses simulated responses.
 
 Development used substantial OpenAI ChatGPT/Codex assistance for code, tests, debugging and documentation. The creator supplied the concept, requirements and iterative feedback. See the submission draft for the contribution timeline and pending final-test evidence.
+
 
