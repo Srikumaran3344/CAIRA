@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "caira-research",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "html_handling":"none", "run_worker_first": ["/", "/api/*", "/trial-api/*"] },
+  "vars": {"PUBLIC_TRIAL_ENABLED":"false", "PUBLIC_DAILY_TRIALS":"2", "PUBLIC_DAILY_REQUESTS":"60"},
+  "durable_objects": { "bindings": [{ "name": "RESEARCH", "class_name": "ResearchCoordinator" }, {"name":"PUBLIC_TRIAL","class_name":"PublicTrial"}, {"name":"PUBLIC_BUDGET","class_name":"PublicBudget"}] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ResearchCoordinator"] }, {"tag":"v2","new_sqlite_classes":["PublicTrial","PublicBudget"]}]
+}

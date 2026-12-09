@@ -1,0 +1,19 @@
+{
+  "name": "caira",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test",
+    "check:publish": "node scripts/check-publish.mjs",
+    "deploy": "wrangler deploy",
+    "cloudflare:dev": "wrangler dev"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  }
+}

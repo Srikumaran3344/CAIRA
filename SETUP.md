@@ -1,0 +1,93 @@
+# Run and publish CAIRA
+
+## Local demo
+
+Install Node.js 22.13 or newer. Open a terminal in the repository and run:
+
+```powershell
+npm.cmd run dev
+```
+
+Open http://localhost:8787, choose **New run / Settings**, and start **Demo**. Demo responses are scripted and use no API credits. No dependency installation is required for the local demo. Keep the server running and the computer awake. Closing the browser does not stop a run.
+
+Choose Research for hypotheses or Solutions for practical ideas. Enter a topic, supplied evidence or constraints, and a total cycle limit (0 means no numerical limit). CAIRA tries three starting approaches, then develops paths in blocks of up to five cycles. Two revisions without progress park a path. All paths finishing or needing evidence stops the run.
+
+Pause before adding human guidance. Resume continues the unfinished cycle. **Cycle limit** extends a capped run. To revisit a finished or parked path, select it in Reports, explain new evidence or changed conditions, reopen it, and Resume.
+
+## Live model configuration
+
+Create the local configuration only if it does not already exist:
+
+```powershell
+Copy-Item .dev.vars.example .dev.vars
+```
+
+Edit `.dev.vars` locally. Set APP_PASSWORD to a unique random password of at least 20 characters. Obtain provider keys from [Google AI Studio](https://aistudio.google.com/apikey), [Groq Console](https://console.groq.com/keys) and [OpenRouter](https://openrouter.ai/settings/keys). Select text/chat models available to your accounts. OpenRouter model IDs must end in `:free`. Check each provider's current pricing and quota dashboard; model availability and free allowances can change.
+
+The default roles are Gemini thinker and mentor, Groq critic, and OpenRouter auditor. Configure primary IDs with GEMINI_MODEL, GROQ_MODEL and OPENROUTER_MODEL. Gemini supports ordered comma-separated GEMINI_FALLBACK_MODELS; Groq and OpenRouter use their FALLBACK_MODEL values. The example contains fallback suggestions, not a guarantee of availability or free access. An empty fallback setting disables it. Gemini's plural setting takes precedence over its singular setting.
+
+Restart the server after changes. Enter APP_PASSWORD in Settings and click Unlock / reconnect. Select Live explicitly. Live mode sends supplied material and selected research context to the configured providers. Use only material you are authorized to share. Existing per-role overrides remain attached to the run; change them through Models if needed.
+
+Each cycle uses four successful responses, including two Gemini responses by default. Retries and fallbacks consume extra requests. Token limits and daily request limits can stop a run before its requested cycle count. Temporary errors have bounded retries and cooldowns; daily exhaustion can require manual recovery. Changing provider requires explicit approval in the app. CAIRA does not enable billing.
+
+## Workspace, history and reports
+
+Drag panel headers or resize handles; use Full/Half/Quarter presets and Reset. The graph retains reviewed nodes and shows active, rejected, parked, evidence-needed and overlapping paths. The latest 120 messages appear in the workspace; complete history remains in SQLite.
+
+Reports / Archive presents a research-paper report or a concise ideas overview. Select a path for its full proposal and revision milestones. Read path history shows the complete revisions separately. Download formatted HTML or use Print / save PDF. Download run JSON exports raw history. Report formatting uses no model calls.
+
+Data is stored in `.caira/`, which Git ignores. New runs archive previous runs. To back up the database, stop the server cleanly and copy the entire `.caira` directory. Do not publish raw archives without reviewing their content. Local and hosted databases are separate.
+
+## Verification
+
+```powershell
+npm.cmd test
+npm.cmd run check:publish
+```
+
+The tests simulate providers; passing them does not establish live model quality. For Cloudflare build and local alarm integration checks:
+
+```powershell
+npm.cmd ci
+npx.cmd wrangler deploy --dry-run --outdir .wrangler/build
+node scripts/verify-hosted.mjs
+```
+
+## GitHub and hackathon submission
+
+Follow [the release checklist](docs/RELEASE_CHECKLIST.md) for first-time GitHub steps, secret protection, final testing and submission assets. [The submission draft](docs/SUBMISSION_DRAFT.md) contains editable Devpost text and credits.
+
+## Optional Cloudflare deployment
+
+The app uses a SQLite Durable Object and alarms. Install dependencies with npm.cmd ci, then authenticate and deploy:
+
+```powershell
+npx.cmd wrangler login
+npm.cmd run deploy
+npx.cmd wrangler secret put APP_PASSWORD
+npx.cmd wrangler secret put GEMINI_API_KEY
+npx.cmd wrangler secret put GROQ_API_KEY
+npx.cmd wrangler secret put OPENROUTER_API_KEY
+npx.cmd wrangler secret put GEMINI_MODEL
+npx.cmd wrangler secret put GROQ_MODEL
+npx.cmd wrangler secret put OPENROUTER_MODEL
+```
+
+Enter values only at the interactive prompts. Configure fallback variables as secrets in the same way if overriding defaults. Local `.dev.vars` is not uploaded as production configuration. Check current [Cloudflare pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and account limits before deployment. GitHub pushes alone do not deploy the app.
+
+The public home page provides selected recorded runs and isolated live trials capped at five cycles to preserve API credits. Public access is disabled until configured. The creator workspace remains password-protected at `/index.html`. See [HOSTING.md](docs/HOSTING.md) for daily budgets, activation and adding reviewed examples.
+
+## Troubleshooting
+
+| Problem | Action |
+| --- | --- |
+| Port 8787 in use | Stop the older server before restarting |
+| Old interface | Refresh after restarting the server |
+| SQLite import fails | Use Node.js 22.13+ |
+| Unlock fails | Enter APP_PASSWORD, not an API key |
+| Provider 401/403 | Check credentials, permissions and regional availability |
+| Provider 404 | Check current model ID and availability |
+| Provider 429 | Read the quota details and provider dashboard; minute and daily limits differ |
+| Server crash during a request | Resume explicitly; the original request may have consumed quota |
+| All paths finished/parked | Reopen a path with new evidence; extending the cycle cap alone is insufficient |
+

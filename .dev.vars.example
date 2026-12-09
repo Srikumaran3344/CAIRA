@@ -1,0 +1,16 @@
+# Copy to .dev.vars. Never commit the copy.
+APP_PASSWORD=replace-with-a-long-random-password
+GEMINI_API_KEY=
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+# Copy current free text/chat model IDs from each provider dashboard.
+GEMINI_MODEL=
+GROQ_MODEL=
+OPENROUTER_MODEL=
+
+GEMINI_FALLBACK_MODEL="gemini-3.5-flash-lite"
+GROQ_FALLBACK_MODEL="openai/gpt-oss-20b"
+OPENROUTER_FALLBACK_MODEL="nvidia/nemotron-3.5-super-vl:free"
+
+# Ordered Gemini backups; primary remains unchanged.
+GEMINI_FALLBACK_MODELS="gemini-3.5-flash-lite,gemini-3.1-flash-lite"
