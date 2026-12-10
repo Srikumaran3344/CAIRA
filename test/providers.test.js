@@ -3,6 +3,27 @@ import assert from 'node:assert/strict';
 import {callModel,validateOutput,FALLBACKS} from '../src/providers.js';
 const valid={title:'Proposal',text:'Public rationale',decision:'continue',citations:[]};
 const success=()=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(valid)}}]}));
+const audit={...valid,constraintsSatisfied:true,violations:[],assessment:{progress:true,score:3,duplicateOf:'',distinction:'',resolvedObjections:[],openQuestions:['Needs testing'],outcome:'develop',rationale:'The proposed correction addresses the objection.'}};
+const auditContext=JSON.stringify({purpose:'solution',exploration:{mode:'develop'}});
+
+test('Nemotron Ultra uses forced structured function output and retains the full audit checks',async()=>{
+ const original=globalThis.fetch;try{
+  globalThis.fetch=async(_url,options)=>{const body=JSON.parse(options.body);assert.equal(body.max_tokens,8192);assert.deepEqual(body.reasoning,{effort:'low',exclude:true});assert.equal(body.response_format,undefined);assert.equal(body.tool_choice.function.name,'submit_caira_review');assert.ok(body.tools[0].function.parameters.required.includes('assessment'));assert.ok(body.tools[0].function.parameters.required.includes('constraintsSatisfied'));return new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{content:null,reasoning:'Private model text not to persist',tool_calls:[{type:'function',function:{name:'submit_caira_review',arguments:JSON.stringify(audit)}}]}}]}));};
+  const result=await callModel({OPENROUTER_API_KEY:'fake',OPENROUTER_MODEL:'nvidia/nemotron-3-ultra-550b-a55b:free'},'auditor',auditContext);assert.equal(result.assessment.score,3);assert.equal(result.constraintsSatisfied,true);assert.ok(!JSON.stringify(result).includes('Private model text'));
+ }finally{globalThis.fetch=original;}
+});
+test('truncated Ultra response falls back to Super VL JSON schema without accepting partial output',async()=>{
+ const original=globalThis.fetch;let calls=0;try{
+  globalThis.fetch=async(_url,options)=>{calls++;const body=JSON.parse(options.body);if(calls===1)return new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:JSON.stringify(audit)}}]}));assert.equal(body.model,'nvidia/nemotron-3.5-super-vl:free');assert.equal(body.response_format.type,'json_schema');assert.equal(body.response_format.json_schema.strict,true);assert.equal(body.provider.allow_fallbacks,false);return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(audit)}}]}));};
+  const result=await callModel({OPENROUTER_API_KEY:'fake',OPENROUTER_MODEL:'nvidia/nemotron-3-ultra-550b-a55b:free'},'auditor',auditContext);assert.equal(result.attemptCount,2);assert.match(result.fallback.reason,/not a daily quota/);
+ }finally{globalThis.fetch=original;}
+});
+test('malformed or incomplete function arguments never bypass auditor validation',async()=>{
+ const original=globalThis.fetch;try{for(const [args,issue] of [['{','json'],[JSON.stringify(valid),'schema']]){
+  globalThis.fetch=async()=>new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'submit_caira_review',arguments:args}}]}}]}));
+  await assert.rejects(callModel({OPENROUTER_API_KEY:'fake',OPENROUTER_MODEL:'nvidia/nemotron-3-ultra-550b-a55b:free',OPENROUTER_FALLBACK_MODELS:''},'auditor',auditContext),e=>e.kind==='format'&&e.formatIssue===issue);
+ }}finally{globalThis.fetch=original;}
+});
 test('all providers try their configured backup without switching provider or credentials',async()=>{
  const original=globalThis.fetch;
  try{for(const [provider,role] of [['GEMINI','thinker'],['GROQ','critic'],['OPENROUTER','auditor']]){

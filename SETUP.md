@@ -79,6 +79,14 @@ The public home page provides selected recorded runs and isolated live trials ca
 
 ## Troubleshooting
 
+### OpenRouter structured-response recovery
+
+OpenRouter requests allow up to 8192 output tokens and request low reasoning effort. This per-response allowance is separate from daily request quota and does not guarantee completion. Nemotron 3 Ultra's free endpoint uses a forced `submit_caira_review` function to return structured arguments; Nemotron 3.5 Super VL uses JSON-schema output. CAIRA validates both against the same audit requirements. No function is executed; this is only a response format. Other manually selected OpenRouter models keep prompt-based JSON output.
+
+The adapter distinguishes empty output, invalid JSON, missing audit fields and truncation. Retries remain bounded and consume requests. Reasoning text is neither used as the public answer nor retained. These settings follow the endpoint capabilities checked on 10 December 2026: [Ultra](https://openrouter.ai/api/v1/models/nvidia/nemotron-3-ultra-550b-a55b:free/endpoints), [Super VL](https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints), and [OpenRouter reasoning budgets](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
+
+For an already hosted installation: Pause, run `npm.cmd run deploy` from the project folder, refresh and unlock the creator workspace, then Resume. This preserves the current run and retries its unfinished role. No API-key changes are required. For local use, restart `npm.cmd run dev`. Simulated tests do not establish live provider reliability; check the next actual response after deployment.
+
 | Problem | Action |
 | --- | --- |
 | Port 8787 in use | Stop the older server before restarting |
