@@ -1,10 +1,29 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {callModel,validateOutput,FALLBACKS} from '../src/providers.js';
+import {callModel,validateOutput,FALLBACKS,readProviderEnvelope} from '../src/providers.js';
 const valid={title:'Proposal',text:'Public rationale',decision:'continue',citations:[]};
 const success=()=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(valid)}}]}));
 const audit={...valid,constraintsSatisfied:true,violations:[],assessment:{progress:true,score:3,duplicateOf:'',distinction:'',resolvedObjections:[],openQuestions:['Needs testing'],outcome:'develop',rationale:'The proposed correction addresses the objection.'}};
 const auditContext=JSON.stringify({purpose:'solution',exploration:{mode:'develop'}});
+
+test('unreadable envelopes expose safe diagnostics without response content',async()=>{
+ for(const [body,type,label]of [['','application/json','json'],['<html>private upstream details</html>','text/html','html'],[': OPENROUTER PROCESSING','text/event-stream','event-stream']]){
+  await assert.rejects(readProviderEnvelope(new Response(body,{headers:{'Content-Type':type}}),{provider:'OPENROUTER'}),e=>e.kind==='transport'&&e.diagnostics.responseType===label&&e.diagnostics.responseCharacters===body.length&&!e.message.includes('private upstream details'));
+ }
+});
+test('body timeout is a network error and manual pause is preserved',async()=>{
+ const response={status:200,headers:new Headers({'Content-Type':'application/json'}),text:async()=>{throw new Error('Interrupted secret body');}};
+ const timeout=new AbortController();timeout.abort(new DOMException('Timeout','TimeoutError'));
+ await assert.rejects(readProviderEnvelope(response,{provider:'OPENROUTER'},undefined,timeout.signal),e=>e.kind==='network'&&/timed out while downloading/.test(e.message)&&!e.message.includes('secret'));
+ const pause=new AbortController();pause.abort(new Error('manual pause'));
+ await assert.rejects(readProviderEnvelope(response,{},pause.signal,timeout.signal),/manual pause/);
+});
+test('HTTP 200 provider error objects retain quota classification',async()=>{
+ const original=globalThis.fetch;try{
+  globalThis.fetch=async(_url,options)=>{assert.equal(JSON.parse(options.body).stream,false);return new Response(JSON.stringify({error:{code:429,message:'requests per day'}}));};
+  await assert.rejects(callModel({OPENROUTER_API_KEY:'fake',OPENROUTER_MODEL:'test:free',OPENROUTER_FALLBACK_MODELS:''},'auditor','{}'),e=>e.status===429&&e.kind==='quota'&&!e.retryable);
+ }finally{globalThis.fetch=original;}
+});
 
 test('Nemotron Ultra uses forced structured function output and retains the full audit checks',async()=>{
  const original=globalThis.fetch;try{

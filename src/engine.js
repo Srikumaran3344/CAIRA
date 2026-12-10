@@ -66,12 +66,12 @@ export class ResearchEngine {
       if(this.controller?.signal.aborted){s.status='paused';s.error=null;this.store.commit(s,[{kind:'event',data:{type:'cancelled',message:'Manual pause cancelled the local request. Provider usage may still count.',time:new Date().toISOString()}}]);}
       else {
         const retries=(s.pending?.retries||0)+1;if(s.pending)s.pending.retries=retries;
-        s.error={kind:error.kind||'internal',message:error.message,role:error.role||ROLES.find(r=>!s.pending?.outputs[r]),provider:error.provider,status:error.status,retryAfter:error.retryAfter,quotaScope:error.quotaScope,quotaDetails:error.quotaDetails,failures:error.failures,time:new Date().toISOString()};
+        s.error={kind:error.kind||'internal',message:error.message,role:error.role||ROLES.find(r=>!s.pending?.outputs[r]),provider:error.provider,status:error.status,retryAfter:error.retryAfter,quotaScope:error.quotaScope,quotaDetails:error.quotaDetails,diagnostics:error.diagnostics,formatIssue:error.formatIssue,failures:error.failures,time:new Date().toISOString()};
         const gemini=error.provider==='GEMINI';
         const temporary=gemini&&(error.status>=500||error.kind==='network'||(error.status===429&&error.quotaScope==='minute'));
-        const retryLimit=gemini&&error.status===429?3:2;
+        const retryLimit=error.provider==='OPENROUTER'?1:gemini&&error.status===429?3:2;
         if(error.retryable&&(temporary||retries<=retryLimit)){const backoff=gemini?Math.min(300000,30000*2**Math.min(retries-1,4)):Math.min(30000,5000*2**retries);const wait=Math.max(backoff,error.retryAfterMs||0);s.nextAt=Date.now()+wait;s.error.message+=` Cooling down; automatic retry in ${Math.ceil(wait/1000)} seconds. Pause remains available.`;} 
-        else s.status='blocked';
+        else {s.status='blocked';if(error.provider==='OPENROUTER'&&error.retryable)s.error.message+=' Automatic retries stopped to preserve API credits. The unfinished cycle is saved.';}
         this.store.commit(s,[{kind:'error',data:s.error}]);
       }
     } finally {this.busy=false;this.controller=null;}
