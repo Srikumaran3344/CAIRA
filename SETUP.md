@@ -10,7 +10,7 @@ npm.cmd run dev
 
 Open http://localhost:8787, choose **New run / Settings**, and start **Demo**. Demo responses are scripted and use no API credits. No dependency installation is required for the local demo. Keep the server running and the computer awake. Closing the browser does not stop a run.
 
-Choose Research for hypotheses or Solutions for practical ideas. Enter a topic, supplied evidence or constraints, and a total cycle limit (0 means no numerical limit). CAIRA tries three starting approaches, then develops paths in blocks of up to five cycles. Two revisions without progress park a path. All paths finishing or needing evidence stops the run.
+Choose Research for hypotheses or Solutions for practical ideas. Enter a topic, supplied evidence or constraints, and a total cycle limit (0 means no numerical limit). CAIRA tries three starting approaches, then recursively proposes up to three children per reviewed node. It develops one child at a time for up to five cycles before backtracking to saved alternatives; every second block gives another available root approach a turn. Two revisions without progress park a path. All paths finishing or needing evidence stops the run.
 
 Pause before adding human guidance. Resume continues the unfinished cycle. **Cycle limit** extends a capped run. To revisit a finished or parked path, select it in Reports, explain new evidence or changed conditions, reopen it, and Resume.
 
@@ -103,3 +103,11 @@ For an already hosted installation: Pause, run `npm.cmd run deploy` from the pro
 | Server crash during a request | Resume explicitly; the original request may have consumed quota |
 | All paths finished/parked | Reopen a path with new evidence; extending the cycle cap alone is insufficient |
 
+
+## Recursive exploration update
+
+Each completed four-role cycle investigates one selected node. The thinker proposes up to three distinct child possibilities, and the auditor ranks them within the same cycle; proposing siblings does not trigger extra model calls. The scheduler follows the preferred child and stores other children in a persistent queue. After five development cycles it backtracks to a nearby unexplored alternative. Every second block it selects a different root approach if available. Termination, duplication, two non-progressing descendants, or a need for external evidence stops that continuation without discarding siblings. No useful children also parks the leaf.
+
+The graph shows queued possibilities as dashed, unreviewed nodes and retains all reviewed nodes. Possibilities that repeat an exact queued or previously selected question are suppressed; semantic duplicates still require model review. Reports exclude uninvestigated possibilities and consolidate reviewed ancestors into descendant outcomes. A selected path report includes the reviewed ancestry that led to it.
+
+Existing runs migrate without deleting results or restarting completed roles. Their active linear paths receive a continuation that can produce new branches; historical straight lines are not retroactively invented into trees. Paused or interrupted calls retain their existing task and outputs. Start a new run to demonstrate recursive exploration from the beginning. Public trials still stop at five total cycles; a twenty-cycle creator run explores only part of the tree, not every queued idea.

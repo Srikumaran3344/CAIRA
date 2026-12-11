@@ -1,7 +1,7 @@
 
 # CAIRA — Collective AI Research Associates
 
-A persistent four-role research loop: thinker → mentor → critic → auditor. CAIRA explores three starting approaches, then develops one path for up to five cycles before switching. It stops at your cycle limit, a blocking error, manual pause, or when every path is finished or needs new evidence. Choose 0 cycles for no numerical limit; historical branches are retained.
+A persistent four-role research loop: thinker → mentor → critic → auditor. CAIRA explores three starting approaches, then recursively expands reviewed nodes into up to three child possibilities. It follows promising children for up to five cycles before backtracking, with periodic turns for other root approaches. It stops at your cycle limit, a blocking error, manual pause, or when every path is finished or needs new evidence. Choose 0 cycles for no numerical limit; historical branches are retained.
 
 Start with [SETUP.md](SETUP.md) for keys, GitHub and hosting, or [docs/PROJECT.md](docs/PROJECT.md) for architecture.
 

@@ -18,8 +18,8 @@ export function createGraph(api){
   function draw(){
     if(!state)return;
     const nodes=[...stored.values()];
-    for(const [i,task]of (state.frontier||[]).entries())nodes.push({id:'queue-'+i,parent:task.parent,title:task.question,status:'queued',summary:task.summary,temporary:true});
-    if(state.pending)nodes.push({id:'pending',parent:state.pending.task.parent,title:state.pending.task.question,status:state.status==='running'?'growing':'paused',summary:state.pending.task.summary,temporary:true});
+    for(const [i,task]of (state.frontier||[]).entries())nodes.push({id:task.id||'queue-'+i,parent:task.parent,title:task.question,status:'queued',summary:task.summary,temporary:true});
+    if(state.pending)nodes.push({id:state.pending.task.id||'pending',parent:state.pending.task.parent,title:state.pending.task.question,status:state.status==='running'?'growing':'paused',summary:state.pending.task.summary,temporary:true});
     positions=radialLayout(nodes);positions[0].title=state.topic||'Start a research run';scene.replaceChildren();
     const maxDepth=Math.max(...positions.map(n=>n.depth));for(let d=1;d<=Math.min(maxDepth,40);d++)scene.append(svg('circle',{cx:0,cy:0,r:d*170,class:'web-ring'}));
     const byId=new Map(positions.map(n=>[n.id,n]));

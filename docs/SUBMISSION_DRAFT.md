@@ -16,7 +16,7 @@ Researching an idea with a chatbot often means repeatedly asking follow-up quest
 
 ## What it does
 
-The user chooses Research or Solutions, supplies a question and evidence or constraints, and sets a cycle budget. Four AI roles develop and review proposals. CAIRA first explores three approaches, then focuses on one path for up to five cycles before switching. It retains earlier outcomes and objections so later paths can reuse prior work.
+The user chooses Research or Solutions, supplies a question and evidence or constraints, and sets a cycle budget. Four AI roles develop and review proposals. CAIRA first explores three approaches, then recursively branches into up to three possibilities per explored node. It follows one promising child for up to five cycles before backtracking, saving siblings for later exploration. It retains earlier outcomes and objections so later paths can reuse prior work.
 
 The user sees three resizable panels: the thinker–mentor conversation, critic feedback and auditor review. A separate graph shows the recorded development paths. Users can pause, add guidance and resume. Research reports use a paper structure; idea reports summarize the current outcome of each distinct path, with detailed reports and histories available separately.
 
