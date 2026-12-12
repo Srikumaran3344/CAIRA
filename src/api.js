@@ -14,6 +14,8 @@ export async function researchAPI(request,engine) {
     if(request.method!=='POST')return json({error:'Not found'},404);
     const text=await request.text();if(text.length>16000)return json({error:'Request too large'},413);const body=JSON.parse(text||'{}');
     if(action==='start')engine.start(body);
+    else if(action==='delete-run')engine.deleteHistory(body);
+    else if(action==='clear-history')engine.deleteHistory(body,true);
     else if(action==='reopen')engine.reopen(body.pathId,body.reason);
     else if(action==='limit')engine.setLimit(body.maxCycles);
     else if(action==='pause')engine.pause();

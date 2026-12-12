@@ -16,6 +16,14 @@ export class ResearchEngine {
     this.store.commit(this.state,[{kind:'run',data:{topic:input.topic,seed:input.seed,mode:input.mode,purpose,maxCycles,created:this.state.created}}]);
   }
   pause(){this.state.status=this.busy?'pausing':'paused';this.store.commit(this.state);this.controller?.abort();}
+  deleteHistory({run,confirmation},all=false){
+    if(confirmation!==(all?'CLEAR ALL HISTORY':'DELETE RUN'))throw new Error('Confirm permanent deletion first.');
+    if(!all&&(typeof run!=='string'||!run||!this.store.hasRun(run)))throw new Error('Run not found. Refresh the archive.');
+    const reset=all||run===this.state.id;
+    if(reset&&this.busy){this.pause();throw new Error('Pausing the current request. Wait until it stops, then delete again.');}
+    const next=reset?{...emptyState(),selections:this.state.selections,delayMs:this.state.delayMs}:this.state;
+    this.store.deleteHistory(all?null:run,next);this.state=next;
+  }
   setLimit(value){const n=cycleLimit(value);if(!this.state.id)throw new Error('Start a run first.');if(n&&n<this.state.cycle+(this.state.pending?1:0))throw new Error('Limit cannot be below completed cycles or the cycle in progress.');this.state.maxCycles=n;if(n&&this.state.cycle>=n&&!this.busy)this.state.status='completed';this.store.commit(this.state,[{kind:'change',data:{type:'cycleLimit',maxCycles:n,time:new Date().toISOString()}}]);}
   resume(){if(this.state.status==='exhausted')throw new Error('All paths are finished or parked. Reopen a path with new evidence in Reports before resuming.');if(!this.state.id)throw new Error('Start a run first.');if(this.busy)throw new Error('Wait for the current request to stop.');if(this.state.maxCycles&&this.state.cycle>=this.state.maxCycles)throw new Error('Increase the cycle limit before resuming.');this.state.status='running';this.state.error=null;this.state.nextAt=0;if(this.state.pending)this.state.pending.retries=0;this.store.commit(this.state);}
   reopen(id,reason){if(this.busy||['running','pausing'].includes(this.state.status))throw new Error('Pause before reopening a path.');reopenPath(this.state,id,reason);this.store.commit(this.state,[{kind:'change',data:{type:'reopenPath',pathId:id,reason,time:new Date().toISOString()}}]);}

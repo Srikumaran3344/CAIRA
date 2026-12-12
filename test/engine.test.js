@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {ResearchStore} from '../src/store.js';
 import {ResearchEngine} from '../src/engine.js';
 import {ProviderError} from '../src/providers.js';
+import {researchAPI} from '../src/api.js';
 function setup(caller,env={}){const db=new DatabaseSync(':memory:');const sql={exec:(q,...a)=>a.length?db.prepare(q).run(...a):db.exec(q),rows:(q,...a)=>db.prepare(q).all(...a),transaction:fn=>{db.exec('BEGIN');try{fn();db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}}};const store=new ResearchStore(sql);const engine=new ResearchEngine(store,env,caller);return {db,store,engine};}
 const start=(engine,mode='demo')=>engine.start({topic:'Test topic',seed:'[S1] controlled observation',mode});
 const output=(decision='continue')=>({title:'Testable hypothesis',text:'Correction: distinguish observation from assumption.',decision,citations:['S1'],avenues:['A different test'],model:'test',provider:'TEST'});
@@ -38,3 +39,41 @@ test('20 cycles complete through actual provider adapter after mixed Gemini quot
 });
 test('Gemini minute limit waits automatically; manual pause prevents the retry',async()=>{let calls=0;const {engine,db}=setup(async()=>{calls++;throw new ProviderError('Minute quota',{provider:'GEMINI',kind:'quota',status:429,quotaScope:'minute',retryable:true,retryAfterMs:90000});});start(engine,'live');const before=Date.now();await engine.tick();assert.equal(engine.state.status,'running');assert.ok(engine.state.nextAt>=before+90000);await engine.tick();assert.equal(calls,1);engine.pause();await engine.tick(Number.MAX_SAFE_INTEGER);assert.equal(calls,1);db.close();});
 test('unclassified Gemini 429 stops after bounded recovery rather than retrying forever',async()=>{let calls=0;const {engine,db}=setup(async()=>{calls++;throw new ProviderError('Unknown quota',{provider:'GEMINI',kind:'quota',status:429,quotaScope:'unknown',retryable:true});});start(engine,'live');for(let i=0;i<6;i++)await engine.tick(Number.MAX_SAFE_INTEGER);assert.equal(calls,4);assert.equal(engine.state.status,'blocked');db.close();});
+
+
+test('deleting an archived run removes only its records and survives restart',async()=>{
+ const {engine,store,db}=setup();start(engine);for(let i=0;i<4;i++)await engine.tick(Number.MAX_SAFE_INTEGER);const old=engine.state.id;engine.pause();start(engine);await engine.tick();const current=engine.state.id;
+ engine.deleteHistory({run:old,confirmation:'DELETE RUN'});
+ assert.equal(store.export(old).length,0);assert.ok(store.export(current).length>0);assert.equal(engine.state.status,'running');assert.equal(new ResearchEngine(store).state.id,current);assert.deepEqual(store.runs().map(r=>r.id),[current]);db.close();
+});
+test('deleting the current run clears its pending state but preserves settings and older runs',async()=>{
+ const {engine,store,db}=setup();start(engine);const old=engine.state.id;engine.pause();start(engine);await engine.tick();const current=engine.state.id;engine.state.selections={thinker:{provider:'GEMINI',model:'test'}};
+ engine.deleteHistory({run:current,confirmation:'DELETE RUN'});await engine.tick(Number.MAX_SAFE_INTEGER);
+ assert.equal(store.export(current).length,0);assert.ok(store.export(old).length>0);assert.equal(engine.state.id,null);assert.equal(engine.state.status,'idle');assert.equal(engine.state.pending,null);assert.deepEqual(engine.state.frontier,[]);assert.equal(new ResearchEngine(store).state.selections.thinker.model,'test');db.close();
+});
+test('clear history requires confirmation, deletes all runs atomically, and permits a fresh run',async()=>{
+ const {engine,store,db}=setup();start(engine);await engine.tick();engine.pause();start(engine);await engine.tick();
+ assert.throws(()=>engine.deleteHistory({},true),/Confirm/);assert.equal(store.runs().length,2);
+ assert.throws(()=>engine.deleteHistory({run:'unknown',confirmation:'DELETE RUN'}),/Run not found/);assert.equal(store.runs().length,2);
+ engine.deleteHistory({confirmation:'CLEAR ALL HISTORY'},true);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM records').get().n,0);assert.equal(store.load().id,null);assert.equal(new ResearchEngine(store).state.status,'idle');
+ start(engine);await engine.tick();assert.equal(store.runs().length,1);assert.equal(engine.state.messages,1);db.close();
+});
+test('deletion pauses an in-flight call and cannot be undone by its late response',async()=>{
+ let finish;const {engine,store,db}=setup(()=>new Promise(resolve=>{finish=resolve;}));start(engine,'live');const id=engine.state.id;const pending=engine.tick();
+ assert.throws(()=>engine.deleteHistory({confirmation:'CLEAR ALL HISTORY'},true),/Wait until it stops/);assert.equal(engine.state.status,'pausing');assert.ok(store.export(id).length);
+ finish(output());await pending;assert.equal(engine.state.status,'paused');engine.deleteHistory({confirmation:'CLEAR ALL HISTORY'},true);await engine.tick(Number.MAX_SAFE_INTEGER);assert.equal(store.export(id).length,0);assert.equal(store.load().id,null);db.close();
+});
+test('history deletion rolls back records if saving replacement state fails',()=>{
+ const {engine,store,db}=setup();start(engine);const id=engine.state.id;
+ db.exec("CREATE TRIGGER reject_reset BEFORE UPDATE ON state BEGIN SELECT RAISE(ABORT, 'test failure'); END;");
+ assert.throws(()=>engine.deleteHistory({confirmation:'CLEAR ALL HISTORY'},true),/test failure/);assert.equal(engine.state.id,id);assert.ok(store.export(id).length);db.close();
+});
+
+test('private history API confirms deletion and returns refreshed archive state',async()=>{
+ const {engine,store,db}=setup();start(engine);const first=engine.state.id;engine.pause();start(engine);
+ const call=(action,body)=>researchAPI(new Request('https://site/api/'+action,{method:'POST',body:JSON.stringify(body)}),engine);
+ assert.equal((await call('delete-run',{run:first})).status,400);
+ const selected=await call('delete-run',{run:first,confirmation:'DELETE RUN'});assert.equal(selected.status,200);assert.equal((await selected.json()).runs.length,1);
+ const cleared=await call('clear-history',{confirmation:'CLEAR ALL HISTORY'});assert.equal(cleared.status,200);const result=await cleared.json();assert.equal(result.id,null);assert.deepEqual(result.recent,[]);assert.deepEqual(result.runs,[]);
+ assert.equal((await researchAPI(new Request('https://site/api/reports'),engine)).status,200);assert.equal(store.runs().length,0);db.close();
+});

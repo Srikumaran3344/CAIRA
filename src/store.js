@@ -7,6 +7,8 @@ export class ResearchStore {
     sql.exec('CREATE INDEX IF NOT EXISTS records_lookup ON records(run,kind,seq)');
   }
   load(){const row=this.sql.rows('SELECT body FROM state WHERE id=1')[0];return row?JSON.parse(row.body):null;}
+  hasRun(id){return this.sql.rows("SELECT seq FROM records WHERE run=? AND kind='run' LIMIT 1",id).length>0;}
+  deleteHistory(run,state){this.sql.transaction(()=>{if(run===null)this.sql.exec('DELETE FROM records');else this.sql.exec('DELETE FROM records WHERE run=?',run);this.sql.exec('INSERT INTO state(id,body) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',JSON.stringify(state));});}
   graph(run,after=0){return this.sql.rows("SELECT seq,json_extract(body,'$.id') AS id,json_extract(body,'$.parent') AS parent,json_extract(body,'$.title') AS title,json_extract(body,'$.status') AS status,json_extract(body,'$.cycle') AS cycle FROM records WHERE run=? AND kind='branch' AND seq>? ORDER BY seq LIMIT 500",run,after);}
   branch(run,id){const row=this.sql.rows("SELECT body FROM records WHERE run=? AND kind='branch' AND json_extract(body,'$.id')=? LIMIT 1",run,id)[0];return row?JSON.parse(row.body):null;}
   commit(state,records=[]) {

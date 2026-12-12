@@ -6,3 +6,10 @@ test('public route blocks extensions and cannot access private workspace',async(
 test('daily admission and actual request counters persist and reset on UTC day',async()=>{let value;const storage={get:async()=>value,put:async(k,v)=>{value=v;}};const ctx={storage:{transaction:fn=>fn(storage)}};const budget=new PublicBudget(ctx,{PUBLIC_DAILY_TRIALS:'1',PUBLIC_DAILY_REQUESTS:'2'});const request=path=>budget.fetch(new Request('https://internal/'+path));assert.equal((await request('admit')).status,200);assert.equal((await request('admit')).status,429);assert.equal((await request('call')).status,200);assert.equal((await request('call')).status,200);assert.equal((await request('call')).status,429);value.day='2000-01-01';assert.equal((await request('admit')).status,200);assert.equal(value.calls,0);});
 test('budget exhaustion produces a non-retryable error before provider requests',async()=>{const env={PUBLIC_BUDGET:{idFromName:x=>x,get:()=>({fetch:async()=>new Response('{}',{status:429})})}};await assert.rejects(budgetHook(env)(),error=>error.kind==='configuration'&&!error.retryable);});
 test('public trials are explicitly disabled until configured',async()=>{assert.equal((await publicRoute(new Request('https://site/trial-api/start',{method:'POST'}),{})).status,503);});
+
+test('public trial routes cannot delete selected runs or clear history',async()=>{
+ for(const action of ['delete-run','clear-history']){
+  const response=await publicRoute(new Request('https://site/trial-api/'+action,{method:'POST',body:JSON.stringify({confirmation:'CLEAR ALL HISTORY'})}),{PUBLIC_TRIAL_ENABLED:'true'});
+  assert.equal(response.status,403);
+ }
+});
