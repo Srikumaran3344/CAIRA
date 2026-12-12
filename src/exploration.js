@@ -1,3 +1,4 @@
+import {auditQuality,sourceCitations} from './quality.js';
 // Persistent, bounded-depth exploration. Similarity is advisory, never proof of equivalence.
 export const text=(value,limit=1600)=>{const s=String(value||'');if(s.length<=limit)return s;const cut=s.slice(0,limit);const end=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf('\n'));return (end>limit/2?cut.slice(0,end+1):cut)+' …';};
 const strings=(v,n=8)=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&x.trim()).slice(0,n).map(x=>text(x,400)):[];
@@ -47,8 +48,8 @@ export function selectTask(s){
 export function pathContext(s,task,proposal=''){
  const e=s.exploration,current=e.paths.find(p=>p.id===(task.parentPathId||task.pathId));
  const query=proposal||current?.proposal||task.question;
- const others=e.paths.filter(p=>p.id!==current?.id).map(p=>({p,match:Math.max(similarity(query,p.title+' '+p.summary+' '+p.mechanism),...p.explored.map(x=>similarity(query,x.summary)))})).sort((a,b)=>b.match-a.match||b.p.lastCycle-a.p.lastCycle).slice(0,8);
- return {recursive:true,mode:task.explorationMode||'develop',selectedPossibility:task.question,queuedAlternatives:e.queue.filter(t=>t.parent===task.parent).slice(0,3).map(t=>({question:t.question,priority:t.priority})),blockSize:e.blockSize,blockUsed:e.blockUsed,discoveryAttempt:e.discoveryAttempts+1,totalPaths:e.paths.length,currentPath:current?{id:current.id,title:current.title,proposal:current.proposal,mechanism:current.mechanism,resolved:current.resolved,open:current.open,explored:current.explored.slice(-8),nextTest:current.nextTest}:null,sharedIndex:others.map(({p,match})=>({id:p.id,title:p.title,summary:p.summary,mechanism:p.mechanism,status:p.status,resolved:p.resolved,open:p.open,explored:[...p.explored].sort((a,b)=>similarity(query,b.summary)-similarity(query,a.summary)||b.cycle-a.cycle).slice(0,3),nextTest:p.nextTest,similarityHint:Number(match.toFixed(2))})),instruction:'Shared entries are prior work, not experimental proof. Reuse conclusions. Explain material differences from similar paths; never rename an existing idea as new. Resolve objections in the actual proposal, not just by claiming they were addressed.'};
+ const others=e.paths.filter(p=>p.id!==current?.id).map(p=>({p,match:Math.max(similarity(query,p.title+' '+p.summary+' '+p.mechanism),...p.explored.map(x=>similarity(query,x.summary)))})).sort((a,b)=>b.match-a.match||b.p.lastCycle-a.p.lastCycle).slice(0,4);
+ return {qualityVersion:1,recursive:true,mode:task.explorationMode||'develop',selectedPossibility:task.question,queuedAlternatives:e.queue.filter(t=>t.parent===task.parent).slice(0,3).map(t=>({question:t.question,priority:t.priority})),blockSize:e.blockSize,blockUsed:e.blockUsed,discoveryAttempt:e.discoveryAttempts+1,totalPaths:e.paths.length,currentPath:current?{id:current.id,title:current.title,proposal:current.proposal,mechanism:current.mechanism,resolved:current.resolved,open:current.open.slice(0,8),remainingObjectionCount:Math.max(0,current.open.length-8),review:current.review,quality:current.quality?{issues:current.quality.issues,calculations:current.quality.calculations}:undefined,explored:current.explored.slice(-8),nextTest:current.nextTest}:null,sharedIndex:others.map(({p,match})=>({id:p.id,title:p.title,summary:p.summary,mechanism:p.mechanism,status:p.status,resolved:p.resolved.slice(-3),open:p.open.slice(0,3),explored:[...p.explored].sort((a,b)=>similarity(query,b.summary)-similarity(query,a.summary)||b.cycle-a.cycle).slice(0,1),nextTest:p.nextTest,similarityHint:Number(match.toFixed(2))})),instruction:'Shared entries are prior work, not experimental proof. Reuse conclusions. Explain material differences from similar paths; never rename an existing idea as new. Resolve objections in the actual proposal, not just by claiming they were addressed.'};
 }
 export function finishPath(s,node,task){
  const e=s.exploration,t=node.outputs.thinker,a=node.outputs.auditor,record=t.pathway||{},assessment=a.assessment||{};
@@ -59,16 +60,19 @@ export function finishPath(s,node,task){
 
  const proposal=node.solution||t.text,previous=path.proposal||parent?.proposal||'';
  const changed=previous.replace(/\s+/g,' ').trim()!==proposal.replace(/\s+/g,' ').trim();
- const progress=(isNew&&!parent)||(changed&&(assessment.progress!==false)&&(record.changes?.length||!t.pathway));
+ const inherited=parent?.open||path.open||[];
+ const quality=a.quality?auditQuality(a.quality,proposal,inherited):null;
+ const progress=quality?changed&&assessment.progress!==false&&quality.materialChange&&quality.passed:((isNew&&!parent)||(changed&&(assessment.progress!==false)&&(record.changes?.length||!t.pathway)));
+ if(quality){path.quality=quality;node.quality=quality;if(!quality.passed&&['active','candidate'].includes(node.status))node.status='revise';if(node.status==='candidate'&&(!quality.complete||quality.open.length||assessment.openQuestions?.length))node.status='revise';}
  path.stagnant=progress?0:path.stagnant+1;
- const resolved=strings(assessment.resolvedObjections||record.resolvedObjections);
- const open=strings(assessment.openQuestions||record.openQuestions);
+ const resolved=quality?quality.resolved:strings(assessment.resolvedObjections||record.resolvedObjections);
+ const open=quality?[...new Set([...quality.open,...strings(assessment.openQuestions)])]:strings(assessment.openQuestions||record.openQuestions);
  path.resolved=[...new Set([...path.resolved,...resolved])].slice(-16);
  path.open=open.length?open:(assessment.openQuestions?[]:[text(a.text,900)]);
  path.explored.push({cycle:node.cycle,changes:strings(record.changes),outcome:progress?'Proposal advanced':'No material progress',summary:text(record.summary||t.solutionSummary||t.text,500)});
  // Complete revision records remain in SQLite.
  // All compact exploration outcomes remain available; only model context is bounded.
- Object.assign(path,{title:t.title,summary:text(record.summary||t.solutionSummary||t.text,700),mechanism:text(record.mechanism||'',500),proposal,lastNode:node.id,lastCycle:node.cycle,depth:node.depth,cycles:path.cycles+1,score:Number.isFinite(assessment.score)?assessment.score:node.status==='candidate'?4:2,nextTest:text(record.nextTest||'',1200),evidenceNeeded:strings(record.evidenceNeeded),review:text(a.text,2400),citations:[...new Set(Object.values(node.outputs).flatMap(o=>o.citations||[]))],status:'active'});
+ Object.assign(path,{title:t.title,summary:text(record.summary||t.solutionSummary||t.text,700),mechanism:text(record.mechanism||'',500),proposal,lastNode:node.id,lastCycle:node.cycle,depth:node.depth,cycles:path.cycles+1,score:Number.isFinite(assessment.score)?assessment.score:node.status==='candidate'?4:2,nextTest:text(record.nextTest||'',1200),evidenceNeeded:strings(record.evidenceNeeded),review:text(a.text,2400),citations:sourceCitations(Object.values(node.outputs).flatMap(o=>o.citations||[]),s.seed),status:'active'});
  const target=e.paths.find(p=>p.id===assessment.duplicateOf&&p.id!==path.id);
  const overlap=e.paths.filter(p=>p.id!==path.id).map(p=>({id:p.id,score:similarity(path.title+' '+path.summary+' '+path.mechanism,p.title+' '+p.summary+' '+p.mechanism)})).sort((a,b)=>b.score-a.score)[0];
  path.overlapHint=overlap?.score>=.55?overlap:null;

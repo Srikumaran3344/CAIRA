@@ -84,3 +84,10 @@ test('an older third Gemini model can recover both current models failing',async
 test('cooldowns issue no network requests and survive serialized state',async()=>{
  const original=globalThis.fetch;let calls=0;const env={GEMINI_API_KEY:'fake',GEMINI_MODEL:'primary'},runtime={};try{globalThis.fetch=async()=>{calls++;return new Response('{}',{status:503});};await assert.rejects(callModel(env,'thinker','{}',undefined,undefined,runtime));const restored=JSON.parse(JSON.stringify(runtime));await assert.rejects(callModel(env,'mentor','{}',undefined,undefined,restored),e=>e.attemptCount===0&&e.retryAfterMs>0);assert.equal(calls,3);}finally{globalThis.fetch=original;}
 });
+
+test('new quality contract reaches strict provider schema and survives output validation',async()=>{
+ const original=globalThis.fetch;const quality={materialChange:true,changeEvidence:'A different town is used for transfer.',complete:false,objections:[],calculations:[],issues:[]};
+ try{globalThis.fetch=async(_url,options)=>{const body=JSON.parse(options.body);assert.ok(body.response_format.json_schema.schema.required.includes('quality'));assert.match(body.messages[0].content,/claimed duration/);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({...audit,quality})}}]}));};
+ const result=await callModel({GEMINI_API_KEY:'fake',GEMINI_MODEL:'test',GEMINI_FALLBACK_MODELS:''},'auditor',JSON.stringify({purpose:'solution',exploration:{qualityVersion:1}}),{provider:'GEMINI',model:'test'});assert.deepEqual(result.quality,quality);
+ }finally{globalThis.fetch=original;}
+});

@@ -1,3 +1,4 @@
+import {sourceCitations} from './quality.js';
 import {initializeExploration} from './exploration.js';
 export function buildReport(records,liveState,pathId){
  const run=records.find(r=>r.kind==='run')||{};
@@ -10,7 +11,7 @@ export function buildReport(records,liveState,pathId){
  for(let i=nodes.length-1;i>=0;i--){const n=nodes[i];if(n.parent&&membership.has(n.id)&&!membership.has(n.parent))membership.set(n.parent,membership.get(n.id));}
  const selected=pathId?paths.find(p=>p.id===pathId):null;
  if(pathId&&!selected)throw new Error('Path not found in this run');
- const all=paths.map(p=>({id:p.id,parentPathId:p.parentPathId||null,title:p.title,summary:p.summary||'',mechanism:p.mechanism||'',proposal:p.proposal||'',status:p.status,duplicateOf:p.duplicateOf||null,overlapHint:p.overlapHint||null,cycles:p.cycles,firstCycle:p.createdCycle,lastCycle:p.lastCycle,score:p.score,resolved:p.resolved||[],open:p.open||[],nextTest:p.nextTest||'',evidenceNeeded:p.evidenceNeeded||[],citations:p.citations||[],review:p.review||'',legacy:!!p.legacy}));
+ const all=paths.map(p=>({id:p.id,parentPathId:p.parentPathId||null,title:p.title,summary:p.summary||'',mechanism:p.mechanism||'',proposal:p.proposal||'',status:p.status,duplicateOf:p.duplicateOf||null,overlapHint:p.overlapHint||null,cycles:p.cycles,firstCycle:p.createdCycle,lastCycle:p.lastCycle,score:p.score,resolved:p.resolved||[],open:p.open||[],nextTest:p.nextTest||'',evidenceNeeded:p.evidenceNeeded||[],citations:sourceCitations(p.citations||[],run.seed||liveState?.seed||''),review:p.review||'',legacy:!!p.legacy}));
  const expanded=new Set(all.filter(p=>!p.duplicateOf).map(p=>p.parentPathId).filter(Boolean));
  const outcomePaths=all.filter(p=>!p.duplicateOf&&!expanded.has(p.id));
  const consumed=new Set(nodes.map(n=>n.selectedPossibilityId));const queuedCount=nodes.flatMap(n=>n.childPossibilities||[]).filter(p=>!consumed.has(p.id)).length;
