@@ -20,11 +20,15 @@ export async function publicRoute(request,env){
     if(!result.ok)return result;
     return json({token,state:await result.json()});
   }
-  if(!((request.method==='GET'&&['state','reports','graph','branch'].includes(action))||(request.method==='POST'&&['pause','resume'].includes(action))))return json({error:'Public trials cannot change models, extend cycles or start another run in the same session.'},403);
+  if(!((request.method==='GET'&&['state','reports','graph','branch','records','export'].includes(action))||(request.method==='POST'&&['pause','resume','note'].includes(action))))return json({error:'Public trials cannot change models, extend cycles or start another run in the same session.'},403);
   const token=request.headers.get('Authorization')?.replace(/^Bearer /,'');
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(token||''))return json({error:'Start a trial first.'},401);
+  let body='{}';
+  if(action==='note'){
+    try{const raw=await request.text();if(raw.length>16000)return json({error:'Note too large'},413);const input=JSON.parse(raw);if(typeof input.text!=='string'||!input.text.trim()||input.text.length>3000)return json({error:'Enter a note up to 3000 characters.'},400);body=JSON.stringify({text:input.text});}catch{return json({error:'Invalid note'},400);}
+  }
   url.pathname='/api/'+action;url.searchParams.delete('run');
-  return env.PUBLIC_TRIAL.get(env.PUBLIC_TRIAL.idFromName(token)).fetch(new Request(url,{method:request.method,...(request.method==='POST'?{body:'{}'}:{})}));
+  return env.PUBLIC_TRIAL.get(env.PUBLIC_TRIAL.idFromName(token)).fetch(new Request(url,{method:request.method,...(request.method==='POST'?{body}:{})}));
 }
 export class PublicBudget {
   constructor(ctx,env){this.ctx=ctx;this.env=env;}

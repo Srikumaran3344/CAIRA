@@ -94,3 +94,5 @@ Pause a running session before deploying an update. Run tests and `npm.cmd run d
 - Optional prototype URL with an accurate description of its access requirements. Do not describe a locked live site as an unrestricted public demo.
 
 No Cloudflare deployment or public publication was performed by preparing this guide.
+
+Visitors enter the shared workspace at `/index.html?visitor=1`, or are taken there after starting a trial on the showcase. They receive the same resizable three-panel layout, graph with branch inspection, reports, path histories, JSON/HTML downloads, PDF printing, pause/resume and paused notes. Cycle and model tabs explain the fixed allowance and show model information without editing controls. Public API routes enforce the five-cycle cap and isolate all reads/exports to the token’s trial, regardless of supplied run IDs. Deletion, model switching, reopening and cycle extensions remain creator-only. The creator workspace remains `/index.html` without the visitor parameter.

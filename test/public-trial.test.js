@@ -13,3 +13,16 @@ test('public trial routes cannot delete selected runs or clear history',async()=
   assert.equal(response.status,403);
  }
 });
+
+test('visitor records and exports are token-scoped; notes forward only bounded text',async()=>{
+ const token='01234567-1234-4123-8123-012345678901';const seen=[];
+ const env={PUBLIC_TRIAL_ENABLED:'true',PUBLIC_TRIAL:{idFromName:t=>{assert.equal(t,token);return t;},get:()=>({fetch:async r=>{seen.push({url:new URL(r.url),body:r.method==='POST'?await r.json():null});return new Response('{}');}})}};
+ for(const action of ['records?kind=branch&run=private','export?run=private','graph?run=private','branch?id=other&run=private']){
+  assert.equal((await publicRoute(new Request('https://site/trial-api/'+action),env)).status,401);
+  assert.equal((await publicRoute(new Request('https://site/trial-api/'+action,{headers:{Authorization:'Bearer '+token}}),env)).status,200);
+  assert.equal(seen.at(-1).url.searchParams.has('run'),false);
+ }
+ const note=body=>publicRoute(new Request('https://site/trial-api/note?run=private',{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(body)}),env);
+ assert.equal((await note({text:'Try a different town.',maxCycles:500,run:'private'})).status,200);assert.deepEqual(seen.at(-1).body,{text:'Try a different town.'});
+ assert.equal((await note({text:'x'.repeat(3001)})).status,400);
+});

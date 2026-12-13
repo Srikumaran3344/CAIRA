@@ -1,10 +1,11 @@
 import {reportBody,reportHTML} from './report-view.js';
 import {createGraph} from './graph.js';
 const $=id=>document.getElementById(id);
+const visitor=new URLSearchParams(location.search).get('visitor')==='1';
 const graph=createGraph((path)=>api(path));
 function workspace(view){$('desktop').hidden=view==='graph';$('graphView').hidden=view!=='graph';$('chatsTab').setAttribute('aria-selected',view==='chats');$('graphTab').setAttribute('aria-selected',view==='graph');if(view==='graph')graph.open();else arrange();}
 $('chatsTab').onclick=()=>workspace('chats');$('graphTab').onclick=()=>workspace('graph');
-let token='',state=null,polling=false,lastSignature='',z=5,recordKind='branch',recordItems=[],selectedRecord=null,reportData=null;
+let token=visitor?(sessionStorage.getItem('caira-public-trial')||''):'',state=null,polling=false,lastSignature='',z=5,recordKind='branch',recordItems=[],selectedRecord=null,reportData=null;
 const deliveredAlerts=new Set();
 const windows=['lab','critic','auditor'];
 const defaultProviders={thinker:'GEMINI',mentor:'GEMINI',critic:'GROQ',auditor:'OPENROUTER'};
@@ -34,7 +35,7 @@ new ResizeObserver(arrange).observe($('desktop'));
 $('reset').onclick=()=>{layout=defaultLayout();arrange();persistLayout();};
 document.querySelectorAll('[data-focus]').forEach(b=>b.onclick=()=>preset(b.dataset.focus,'full'));
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-async function api(path,body){const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const value=await response.json();if(!response.ok){if(response.status===401)token='';throw new Error(value.error||'Server request failed');}return value;}
+async function api(path,body){const response=await fetch((visitor?'/trial-api/':'/api/')+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const value=await response.json();if(!response.ok){if(response.status===401)token='';throw new Error(value.error||'Server request failed');}if(visitor&&path==='start'){token=value.token;sessionStorage.setItem('caira-public-trial',token);return value.state;}return value;}
 function status(text){$('status').textContent=text;$('status').title=text;}
 function alertUser(text,key){if(deliveredAlerts.has(key))return;deliveredAlerts.add(key);if('Notification'in window&&Notification.permission==='granted')new Notification('CAIRA research update',{body:text});}
 function render(s){
@@ -44,6 +45,7 @@ function render(s){
   status(s.status.toUpperCase()+(s.exploration?.activeId?' · focused path · '+s.exploration.blockUsed+'/5 cycles':s.exploration&&s.exploration.discoveryAttempts<3?' · exploring alternatives '+s.exploration.discoveryAttempts+'/3':'')+activity+(s.topic?' · '+s.topic:' · Start a research run'));
   $('limitOpen').disabled=!s.id;
   $('pause').disabled=!['running','pausing'].includes(s.status);$('resume').disabled=!s.id||['running','pausing'].includes(s.status);$('inject').disabled=!['paused','blocked','completed','exhausted'].includes(s.status);
+  if(visitor){for(const id of ['modelsOpen','treeOpen','reportsOpen'])$(id).disabled=false;$('resume').disabled=!s.id||['running','pausing','completed','exhausted'].includes(s.status)||s.cycle>=5;$('setupForm').querySelector('[type=submit]').disabled=!!s.id;}
   $('quota').hidden=!s.error;$('quotaText').textContent=s.error?.message||'';
   if(s.status==='blocked')alertUser(s.error?.message||'Research stopped',s.error?.time||s.status);
   if(s.status==='exhausted')alertUser('All paths are finished or parked. Review outcomes, or reopen a path with new evidence.','exhausted-'+s.id+'-'+s.cycle);
@@ -114,7 +116,7 @@ async function loadReport(pathId){
  $('reportPreview').innerHTML=reportBody(data);$('recordList').replaceChildren();
  for(const path of data.pathIndex){const b=document.createElement('button');b.textContent=path.title+' · '+path.status+' · '+path.cycles+' cycles'+(path.duplicateOf?' · overlaps earlier path':'');b.onclick=()=>loadReport(path.id);$('recordList').append(b);}
  $('downloadRecord').disabled=!data.detail;$('pathHistory').disabled=!data.detail;$('downloadReport').textContent=data.detail?'Download path report HTML':'Download overview HTML';
- $('reopenForm').hidden=!data.detail||run!==state.id;$('reopenError').textContent='';$('reopenReason').value='';
+ $('reopenForm').hidden=visitor||!data.detail||run!==state.id;$('reopenError').textContent='';$('reopenReason').value='';
  }catch(error){$('reportPreview').textContent=error.message;}
 }
 $('overviewReport').onclick=()=>loadReport();
@@ -122,7 +124,31 @@ $('downloadReport').onclick=()=>{if(reportData)downloadHTML(reportData,reportDat
 $('pathHistory').onclick=()=>{if(reportData?.detail){$('reportPreview').innerHTML=reportBody({...reportData,includeHistory:true});}};
 $('reopenForm').onsubmit=async e=>{e.preventDefault();try{render(await api('reopen',{pathId:reportData.paths[0].id,reason:$('reopenReason').value}));$('reopenError').textContent='Path reopened. Close this dialog and Resume to continue.';}catch(error){$('reopenError').textContent=error.message;}};
 $('report').onclick=async()=>{try{let data;if(recordKind==='report')data=reportData;else{const run=$('archiveRun').value||state.id;const overview=await api('reports?run='+encodeURIComponent(run));const path=selectedRecord?.pathId||overview.pathIndex.find(p=>p.lastCycle===selectedRecord?.cycle)?.id;data=path?await api('reports?run='+encodeURIComponent(run)+'&path='+encodeURIComponent(path)):overview;}if(!data)throw new Error('Load a report first.');$('paper').innerHTML='<main>'+reportBody(data)+'</main>';window.print();}catch(error){status(error.message);}};
-async function connect(){try{const response=await fetch('/api/local-session');const session=await response.json();if(session.token)token=session.token;}catch{}if(token)await refresh();else{$('setup').showModal();status('Enter APP_PASSWORD to connect.');}}
+async function connect(){if(visitor){if(token)await refresh();else{$('setup').showModal();status('Visitor workspace · up to five cycles per trial.');}return;}try{const response=await fetch('/api/local-session');const session=await response.json();if(session.token)token=session.token;}catch{}if(token)await refresh();else{$('setup').showModal();status('Enter APP_PASSWORD to connect.');}}
+if(visitor){
+ document.title='CAIRA Visitor Workspace';
+ for(const id of ['limitOpen','modelsOpen','treeOpen','reportsOpen','resume','pause','inject'])$(id).disabled=true;
+ document.querySelector('.brand span').textContent='Visitor research workspace · 5-cycle trial';
+ $('settings').textContent='Trial information';$('reportsOpen').textContent='Reports / Downloads';
+ for(const id of ['password','mode','delay','maxCycles'])$(id).closest('label').hidden=true;
+ $('unlock').hidden=true;$('mode').value='live';$('maxCycles').value='5';$('seed').maxLength=3000;
+ $('topic').value='';$('seed').value='';
+ const intro=$('setupForm').querySelector('p');intro.textContent='Explore the full workspace: three resizable chat panels, interactive branch graph and downloadable reports. Each trial is limited to five cycles to preserve free API credits. Provider limits may stop it earlier. Your input is sent to Gemini, Groq and OpenRouter; do not include private information. This trial expires after 24 hours.';
+ for(const p of $('setupForm').querySelectorAll('p.muted'))p.hidden=true;
+ $('setupForm').querySelector('[type=submit]').textContent='Start live trial · up to 5 cycles';
+ $('setupForm').querySelector('h2').textContent='Your live AI trial';
+ $('limits').querySelector('h2').textContent='Trial cycle limit';
+ $('editMaxCycles').value='5';$('editMaxCycles').readOnly=true;
+ $('editMaxCycles').closest('label').firstChild.textContent='Fixed maximum cycles';
+ $('limitForm').querySelector('[type=submit]').hidden=true;
+ $('limitForm').querySelectorAll('p')[1].textContent='Five cycles per trial preserve the shared free API allowance. Extending runs is available only in the creator workspace. You can inspect and download your results after the limit is reached.';
+ $('switchForm').hidden=true;
+ $('models').querySelector('h2').textContent='Models used in this trial';
+ $('models').querySelectorAll('p')[1].textContent='The four roles use the configured models and backups shown here. Visitors can view model information but cannot change providers or spend beyond the trial allowance. Pause and Resume remain available for recoverable errors.';
+ $('deleteRun').parentElement.hidden=true;$('deleteError').previousElementSibling.hidden=true;
+ document.querySelector('.footnote').textContent='Private trial · expires after 24 hours';
+ const back=document.createElement('a');back.href='/';back.textContent='Showcase';back.style.color='#a4e5c7';document.querySelector('nav').append(back);
+}
 await connect();arrange();
 setInterval(()=>refresh(),2500);
 
