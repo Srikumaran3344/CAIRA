@@ -81,7 +81,7 @@ test('private history API confirms deletion and returns refreshed archive state'
 test('numerically inconsistent candidate is downgraded, persisted and supplied to next reviewer',async()=>{
  const {engine,store,db}=setup(async(_env,role)=>({...output(role==='auditor'?'candidate':'continue'),text:'The 400 litre tank at 20 litres per day lasts 90 days.',quality:role==='auditor'?{materialChange:true,changeEvidence:'The 400 litre tank at 20 litres per day lasts 90 days.',complete:true,objections:[],calculations:[{claim:'tank duration',operation:'divide',operands:[400,20],claimedResult:90,unit:'days'}],issues:[]}:undefined}));
  start(engine,'live');for(let i=0;i<4;i++)await engine.tick(Number.MAX_SAFE_INTEGER);
- assert.equal(engine.state.candidates,0);const branch=store.list(engine.state.id,'branch')[0];assert.equal(branch.status,'revise');assert.equal(branch.quality.calculations[0].computed,20);assert.equal(branch.progress,false);
+ assert.equal(engine.state.candidates,0);const branch=store.list(engine.state.id,'branch')[0];assert.equal(branch.status,'revise');assert.equal(branch.quality.calculations[0].computed,20);assert.equal(branch.progress,true);
  const restored=new ResearchEngine(store);assert.match(restored.state.exploration.paths[0].open.join(' '),/Arithmetic mismatch/);db.close();
 });
 

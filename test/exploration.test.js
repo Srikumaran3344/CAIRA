@@ -12,7 +12,7 @@ test('recursive children descend for five cycles then backtrack; another root ge
  const sibling=selectTask(s);assert.equal(sibling.rootId,root);assert.notEqual(sibling.parent,last.id);assert.ok(sibling.depth<last.depth+1);complete(s,sibling);
  for(let i=0;i<4;i++)complete(s,selectTask(s));assert.notEqual(selectTask(s).rootId,root);assert.ok(s.exploration.paths.length>3);
 });
-test('two unchanged descendants park only that continuation and leave siblings queued',()=>{const s=state();for(let i=0;i<3;i++)complete(s,selectTask(s));let task=selectTask(s);complete(s,task,{same:true});task=selectTask(s);const node=complete(s,task,{same:true});assert.equal(node.pathStatus,'parked');assert.equal(node.childPossibilities.length,0);assert.ok(selectTask(s));});
+test('five unchanged descendants park only that continuation and leave siblings queued',()=>{const s=state();for(let i=0;i<3;i++)complete(s,selectTask(s));let node;for(let i=0;i<5;i++){node=complete(s,selectTask(s),{same:true});if(i<4)assert.notEqual(node.pathStatus,'parked');}assert.equal(node.pathStatus,'parked');assert.equal(node.childPossibilities.length,0);assert.ok(selectTask(s));});
 test('similarity flags paraphrases but only an audit without a material difference parks an overlap',()=>{assert.ok(similarity('Employee reward points system','Staff reward scores app')>.5);const s=state();complete(s,selectTask(s));const original=s.exploration.paths[0].id;const node=complete(s,selectTask(s),{duplicateOf:original});assert.equal(node.status,'duplicate');assert.equal(s.exploration.duplicates.length,1);const third=complete(s,selectTask(s),{duplicateOf:original,distinction:'Budget credits instead of employee badges'});assert.notEqual(third.status,'duplicate');assert.equal(s.exploration.paths.length,3);});
 test('scheduler and complete compact path memory survive restart and reopening',()=>{const s=state();for(let i=0;i<3;i++)complete(s,selectTask(s));for(let i=0;i<19;i++)complete(s,selectTask(s));const restored=JSON.parse(JSON.stringify(s));initializeExploration(restored);assert.deepEqual(selectTask(restored),selectTask(s));const p=restored.exploration.paths[0];p.status='duplicate';p.duplicateOf='prior-path';const count=p.explored.length;assert.throws(()=>reopenPath(restored,p.id,'again'));reopenPath(restored,p.id,'New measured performance data is available.');assert.equal(selectTask(restored).pathId,p.id);assert.equal(p.explored.length,count);assert.equal(p.duplicateOf,undefined);assert.equal(restored.status,'paused');});
 test('all completed paths stop exploration instead of generating endless duplicates',()=>{const s=state();for(let i=0;i<3;i++)complete(s,selectTask(s),{status:'candidate',outcome:'ready'});assert.equal(selectTask(s),null);});
@@ -26,4 +26,19 @@ test('version one migration preserves the pending role and queues active legacy 
 test('auditor child ranking drives descent and stopped leaves retain other alternatives',()=>{
  const s=state();for(let i=0;i<3;i++)complete(s,selectTask(s));const task=selectTask(s);const node=complete(s,task,{outcome:'needs_evidence'});assert.equal(node.childPossibilities.length,0);assert.ok(s.frontier.length);assert.notEqual(selectTask(s).parent,node.id);
  const t=selectTask(s);const c=++s.cycle;const n={id:'ranked',cycle:c,depth:t.depth,status:'revise',outputs:{thinker:{title:'Different',text:'Different proposal',avenues:['Low priority unique','High priority unique','Medium unique']},auditor:{text:'Review',branchOrder:[1,2,0],assessment:{progress:true,score:3}}}};finishPath(s,n,t);assert.equal(selectTask(s).question,'High priority unique');
+});
+
+test('missing child suggestions get three bounded repair opportunities with restart persistence',()=>{
+ const s=state();s.exploration.discoveryAttempts=3;
+ let task={explorationMode:'discover',depth:0,question:'Initial idea'};
+ for(let i=0;i<4;i++){
+  const node={id:'repair-'+i,cycle:i+1,depth:i,status:'revise',outputs:{thinker:{title:'Idea',text:'Proposal needing a concrete evaluation rubric.',avenues:[]},auditor:{text:'Specify the scoring rubric.',assessment:{progress:false,openQuestions:['Specify the scoring rubric.'],outcome:'develop'}}}};
+  finishPath(s,node,task);
+  if(i<3){assert.equal(node.pathStatus,'active');assert.equal(node.childPossibilities.length,1);task=selectTask(s);assert.equal(task.repair,true);assert.match(task.question,/scoring rubric/);Object.assign(s,JSON.parse(JSON.stringify(s)));}
+  else{assert.equal(node.pathStatus,'parked');assert.match(node.parkReason,/Three targeted repair/);assert.equal(selectTask(s),null);}
+ }
+});
+test('partial verified improvement counts even when another quality issue remains',()=>{
+ const s=state();const task=selectTask(s);const node={id:'partial',cycle:1,depth:0,status:'candidate',outputs:{thinker:{title:'Idea',text:'A new town is used for the transfer question.',avenues:['Test another scenario']},auditor:{text:'Rubric still missing',assessment:{progress:true,openQuestions:['Add a rubric'],outcome:'develop'},quality:{materialChange:true,changeEvidence:'A new town is used for the transfer question.',complete:false,objections:[],calculations:[],issues:['Add a rubric']}}}};
+ finishPath(s,node,task);assert.equal(node.progress,true);assert.equal(node.status,'revise');assert.equal(node.pathStatus,'active');assert.equal(s.exploration.paths[0].stagnant,0);
 });

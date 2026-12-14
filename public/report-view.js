@@ -17,6 +17,7 @@ export function reportBody(r){
  if(r.queuedCount)out+='<p class="muted">'+h(r.queuedCount)+' queued possibilities remain uninvestigated and are not reported as findings. Ancestor proposals are consolidated into their reviewed descendants.</p>';
  if(!r.paths.length)out+='<p>No completed path outcomes yet. Finish a four-role cycle to produce a report.</p>';
  for(const p of r.paths){out+='<section class="path"><h2>'+h(p.title)+'</h2><span class="badge">'+h(names[p.status]||p.status)+'</span><p class="meta">'+h(p.cycles)+' cycles on this path · latest cycle '+h(p.lastCycle)+(p.legacy?' · Legacy ancestry grouping':'')+'</p>'+prose(p.summary);
+ if(p.parkReason)out+='<p class="muted">'+h(p.parkReason)+'</p>';
  if(p.mechanism)out+='<h3>How it works</h3>'+prose(p.mechanism);
  if(r.detail||research)out+='<h3>'+(research?'Hypothesis and proposed method':'Complete proposed solution')+'</h3>'+prose(p.proposal);
  if(p.duplicateOf)out+='<p>Overlaps with path '+h(p.duplicateOf)+'. It is retained for inspection, not counted as a distinct outcome.</p>';

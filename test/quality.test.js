@@ -30,3 +30,9 @@ test('quality format rejects non-finite operands, executable expressions and mal
 test('references retain only supplied source labels and URLs, never branch identifiers',()=>{
  assert.deepEqual(sourceCitations(['S1','[S1]','S2','983435d6-f203-4b38-a46a-9015c1598f23','https://example.org/water','https://invented.example'], '[S1] Observation https://example.org/water'),['S1','[S1]','https://example.org/water']);
 });
+
+test('evidence matching tolerates typography without accepting invented paraphrases',()=>{
+ const q=audit();q.changeEvidence='The student’s **follow-up** task uses another town.';
+ assert.equal(auditQuality(q,"The student's follow-up task uses another town.").materialChange,true);
+ assert.equal(auditQuality(q,'The student repeats the same question.').materialChange,false);
+});

@@ -62,9 +62,10 @@ export function finishPath(s,node,task){
  const changed=previous.replace(/\s+/g,' ').trim()!==proposal.replace(/\s+/g,' ').trim();
  const inherited=parent?.open||path.open||[];
  const quality=a.quality?auditQuality(a.quality,proposal,inherited):null;
- const progress=quality?changed&&assessment.progress!==false&&quality.materialChange&&quality.passed:((isNew&&!parent)||(changed&&(assessment.progress!==false)&&(record.changes?.length||!t.pathway)));
+ const progress=quality?changed&&assessment.progress!==false&&(quality.materialChange||quality.resolved.length>0):((isNew&&!parent)||(changed&&(assessment.progress!==false)&&(record.changes?.length||!t.pathway)));
  if(quality){path.quality=quality;node.quality=quality;if(!quality.passed&&['active','candidate'].includes(node.status))node.status='revise';if(node.status==='candidate'&&(!quality.complete||quality.open.length||assessment.openQuestions?.length))node.status='revise';}
- path.stagnant=progress?0:path.stagnant+1;
+ path.stagnant=(isNew&&!parent)||progress?0:path.stagnant+1;
+ path.repairAttempts=task.repair?(parent?.repairAttempts||path.repairAttempts||0)+1:0;
  const resolved=quality?quality.resolved:strings(assessment.resolvedObjections||record.resolvedObjections);
  const open=quality?[...new Set([...quality.open,...strings(assessment.openQuestions)])]:strings(assessment.openQuestions||record.openQuestions);
  path.resolved=[...new Set([...path.resolved,...resolved])].slice(-16);
@@ -82,7 +83,7 @@ export function finishPath(s,node,task){
  }else if(node.status==='terminated')path.status='terminated';
  else if(node.status==='candidate'&&assessment.outcome!=='needs_evidence')path.status='ready';
  else if(assessment.outcome==='needs_evidence')path.status='needs_evidence';
- else if(path.stagnant>=2)path.status='parked';
+ else if(path.stagnant>=5){path.status='parked';path.parkReason='Five consecutive refinements produced no verified material improvement.';}
  if(path.status==='duplicate'){node.status='duplicate';node.duplicateOf=path.duplicateOf;}
  else if(path.status==='parked'||path.status==='needs_evidence')node.status=path.status;
  node.selectedPossibilityId=task.id||null;node.pathId=path.id;node.pathStatus=path.status;node.progress=!!progress;
@@ -100,11 +101,15 @@ export function finishPath(s,node,task){
    if(e.queue.some(q=>q.question.toLowerCase().replace(/\s+/g,' ').trim()===key)||e.paths.some(p=>p.questionKey===key))continue;
    children.push({id:crypto.randomUUID(),pathId:null,parentPathId:path.id,rootId:path.rootId,parent:node.id,depth:(node.depth||0)+1,question:text(question,400),summary:path.summary,explorationMode:'develop',priority:(path.score||0)*4+(order.includes(index)?3-order.indexOf(index):0)});
   }
-  if(!children.length){path.status='parked';node.pathStatus='parked';node.status='parked';}
+  if(!children.length&&path.open.length&&path.repairAttempts<3){
+   children.push({id:crypto.randomUUID(),pathId:null,parentPathId:path.id,rootId:path.rootId,parent:node.id,depth:(node.depth||0)+1,question:`Repair this proposal without changing its core mechanism. Address these objections in the complete revised proposal: ${path.open.slice(0,2).join('; ')}`.slice(0,1200),summary:path.summary,explorationMode:'develop',repair:true,priority:(path.score||0)*4+3});
+  }
+  if(!children.length){path.status='parked';path.parkReason=path.open.length?'Three targeted repair attempts produced no new continuation.':'No new non-duplicate questions or actionable objections remain.';node.pathStatus='parked';node.status='parked';}
  }
  e.queue.push(...children);s.frontier=e.queue;
  if(task.explorationMode!=='discover')e.nextId=ranked(children)[0]?.id||null;
+ node.parkReason=path.parkReason||null;
  node.childPossibilities=children.map(t=>({id:t.id,question:t.question,priority:t.priority,status:'queued'}));
  return path;
 }
-export function reopenPath(s,id,reason){const p=s.exploration.paths.find(p=>p.id===id);if(!p)throw new Error('Path not found');if(typeof reason!=='string'||reason.trim().length<10||reason.length>2000)throw new Error('Explain the new evidence or changed conditions (10–2000 characters).');p.status='active';delete p.duplicateOf;p.stagnant=0;p.revisitReason=reason.trim();p.open=[...p.open,'User revisit: '+reason.trim()];s.exploration.queue=s.exploration.queue.filter(t=>t.pathId!==p.id);const task={...taskFor(s,p,'develop'),id:crypto.randomUUID(),rootId:p.rootId||p.id,priority:5};s.exploration.queue.push(task);s.frontier=s.exploration.queue;s.exploration.nextId=task.id;s.exploration.activeId=p.id;s.exploration.blockUsed=0;s.exploration.discoveryAttempts=Math.max(3,s.exploration.discoveryAttempts);s.status='paused';}
+export function reopenPath(s,id,reason){const p=s.exploration.paths.find(p=>p.id===id);if(!p)throw new Error('Path not found');if(typeof reason!=='string'||reason.trim().length<10||reason.length>2000)throw new Error('Explain the new evidence or changed conditions (10–2000 characters).');p.status='active';delete p.duplicateOf;p.stagnant=0;p.repairAttempts=0;delete p.parkReason;p.revisitReason=reason.trim();p.open=[...p.open,'User revisit: '+reason.trim()];s.exploration.queue=s.exploration.queue.filter(t=>t.pathId!==p.id);const task={...taskFor(s,p,'develop'),id:crypto.randomUUID(),rootId:p.rootId||p.id,priority:5};s.exploration.queue.push(task);s.frontier=s.exploration.queue;s.exploration.nextId=task.id;s.exploration.activeId=p.id;s.exploration.blockUsed=0;s.exploration.discoveryAttempts=Math.max(3,s.exploration.discoveryAttempts);s.status='paused';}
