@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {callModel,validateOutput,FALLBACKS,readProviderEnvelope} from '../src/providers.js';
+import {callModel,validateOutput,FALLBACKS,readProviderEnvelope,groqReviewContext} from '../src/providers.js';
 const valid={title:'Proposal',text:'Public rationale',decision:'continue',citations:[]};
 const success=()=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(valid)}}]}));
 const audit={...valid,constraintsSatisfied:true,violations:[],assessment:{progress:true,score:3,duplicateOf:'',distinction:'',resolvedObjections:[],openQuestions:['Needs testing'],outcome:'develop',rationale:'The proposed correction addresses the objection.'}};
@@ -89,5 +89,17 @@ test('new quality contract reaches strict provider schema and survives output va
  const original=globalThis.fetch;const quality={materialChange:true,changeEvidence:'A different town is used for transfer.',complete:false,objections:[],calculations:[],issues:[]};
  try{globalThis.fetch=async(_url,options)=>{const body=JSON.parse(options.body);assert.ok(body.response_format.json_schema.schema.required.includes('quality'));assert.match(body.messages[0].content,/claimed duration/);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({...audit,quality})}}]}));};
  const result=await callModel({GEMINI_API_KEY:'fake',GEMINI_MODEL:'test',GEMINI_FALLBACK_MODELS:''},'auditor',JSON.stringify({purpose:'solution',exploration:{qualityVersion:1}}),{provider:'GEMINI',model:'test'});assert.deepEqual(result.quality,quality);
+ }finally{globalThis.fetch=original;}
+});
+
+test('Groq critic compression preserves full current proposal and constraints while omitting unrelated history',()=>{
+ const proposal='Details '.repeat(1000)+'Final numerical claim';
+ const c={topic:'Solar cells',seed:'[S1] supplied evidence',originalConstraints:'[S1] supplied evidence',humanNotes:['Keep temperature fixed'],currentCycle:{thinker:{text:proposal},mentor:{text:'Check units'}},researchMemory:['old memory'],exploration:{currentPath:{proposal:'old proposal'.repeat(1000),open:['Check load'],resolved:['Same area'],review:'Earlier correction'},sharedIndex:[{proposal:'unrelated'.repeat(1000)}]}};
+ const result=JSON.parse(groqReviewContext(JSON.stringify(c)));assert.equal(result.currentCycle.thinker.text,proposal);assert.equal(result.seed,c.seed);assert.deepEqual(result.humanNotes,c.humanNotes);assert.deepEqual(result.exploration.currentPath.open,['Check load']);assert.equal(result.exploration.sharedIndex,undefined);assert.equal(result.researchMemory,undefined);assert.ok(JSON.stringify(result).length<JSON.stringify(c).length/2);
+});
+test('Groq 413 reports safe token counts and does not retry an unchanged oversized request',async()=>{
+ const original=globalThis.fetch;let calls=0;
+ try{globalThis.fetch=async(_url,options)=>{calls++;const body=JSON.parse(options.body);assert.equal(body.max_tokens,1800);assert.ok(!body.messages[0].content.includes('Thinker MUST return pathway'));return new Response(JSON.stringify({error:{message:'Request too large in organization private-org on tokens per minute (TPM): Limit 8000, Requested 8200, please reduce your message size',code:'rate_limit_exceeded'}}),{status:413});};
+ await assert.rejects(callModel({GROQ_API_KEY:'fake',GROQ_MODEL:'test'},'critic','{}'),e=>e.status===413&&e.kind==='request_size'&&!e.retryable&&e.sizeDetails.limit===8000&&e.sizeDetails.requested===8200&&!e.message.includes('private-org'));assert.equal(calls,1);
  }finally{globalThis.fetch=original;}
 });
