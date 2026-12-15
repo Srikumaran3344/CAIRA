@@ -17,3 +17,7 @@ tmp/
 *.key
 .DS_Store
 Thumbs.db
+
+# Personal planning, submission notes and generated gallery copies
+private-notes/
+output/

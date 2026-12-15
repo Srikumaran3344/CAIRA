@@ -19,7 +19,7 @@ export default {
       try {const raw=await request.text();if(raw.length>40000)return json({error:'Context too large'},413);const body=JSON.parse(raw);if(!ROLES.includes(body.role)||typeof body.context!=='string'||body.context.length>32000)return json({error:'Invalid role or context'},400);return json(await callModel(env,body.role,body.context));}
       catch(error){return json({error:error.message},error.kind==='configuration'?400:error.status===429?429:502);}
     }
-    if(!env.RESEARCH)return json({error:'The autonomous research binding is not configured. See SETUP.md.'},503);
+    if(!env.RESEARCH)return json({error:'The autonomous research binding is not configured. See README.md.'},503);
     return env.RESEARCH.get(env.RESEARCH.idFromName('personal-research')).fetch(request);
   }
 };

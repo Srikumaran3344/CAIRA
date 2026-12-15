@@ -17,6 +17,6 @@ try{
  assert.equal((await call('trial-api/note',{text:'Visitor one private note'},one.data.token)).status,200);
  const messages=await call('trial-api/records?kind=message&run='+two.data.state.id,undefined,one.data.token);assert.ok(messages.data.some(r=>r.text==='Visitor one private note'));
  const otherMessages=await call('trial-api/records?kind=message',undefined,two.data.token);assert.ok(!otherMessages.data.some(r=>r.text==='Visitor one private note'));
- for(const action of ['delete-run','clear-history','switch','reopen'])assert.equal((await call('trial-api/'+action,{},one.data.token)).status,403);
+ for(const action of ['delete-run','clear-history','reopen'])assert.equal((await call('trial-api/'+action,{},one.data.token)).status,403);
  console.log('PASS: isolated public sessions, immutable five-cycle limit, private API protection, daily admission cap and scoped reports. No API keys or real model calls.');
 }finally{await mf.dispose();}

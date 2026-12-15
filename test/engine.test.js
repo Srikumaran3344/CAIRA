@@ -10,6 +10,16 @@ function setup(caller,env={}){const db=new DatabaseSync(':memory:');const sql={e
 const start=(engine,mode='demo')=>engine.start({topic:'Test topic',seed:'[S1] controlled observation',mode});
 const output=(decision='continue')=>({title:'Testable hypothesis',text:'Correction: distinguish observation from assumption.',decision,citations:['S1'],avenues:['A different test'],model:'test',provider:'TEST'});
 
+test('switching a paused trial model preserves its cycle budget and history',async()=>{
+ const {engine,store,db}=setup(async()=>output(),{GROQ_API_KEY:'fake',GROQ_MODEL:'primary'});
+ engine.start({topic:'Test',seed:'',purpose:'solution',mode:'live',maxCycles:5});
+ for(let i=0;i<4;i++)await engine.tick(Number.MAX_SAFE_INTEGER);
+ const id=engine.state.id;engine.pause();engine.switchModel({role:'critic',provider:'GROQ',model:'primary',approved:true,freeConfirmed:true});
+ assert.equal(engine.state.cycle,1);assert.equal(engine.state.maxCycles,5);engine.resume();
+ for(let i=0;i<20;i++)await engine.tick(Number.MAX_SAFE_INTEGER);
+ assert.equal(engine.state.cycle,5);assert.equal(engine.state.status,'completed');assert.equal(store.export(id).filter(r=>r.kind==='branch').length,5);db.close();
+});
+
 for(const slug of ['waste-ideas','solar-shading'])test('published '+slug+' retains its graph and can continue safely',async()=>{
  const example=JSON.parse(readFileSync(new URL('../public/examples/'+slug+'.json',import.meta.url),'utf8'));
  const {engine,store,db}=setup(async()=>output());

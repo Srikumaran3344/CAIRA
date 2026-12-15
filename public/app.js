@@ -80,8 +80,9 @@ $('pause').onclick=()=>action('pause');
 $('resume').onclick=()=>action('resume');
 $('inject').onclick=async()=>{if(await action('note',{text:$('note').value}))$('note').value='';};
 $('notify').onclick=async()=>{if(!('Notification'in window)){status('Browser notifications are unavailable. In-app alerts remain enabled.');return;}const permission=await Notification.requestPermission();status(permission==='granted'?'Alerts enabled while this page is open.':'In-app alerts remain enabled.');};
-function populateModel(){const config=state?.configured.find(p=>p.provider===$('provider').value);$('modelId').value=config?.model||'';}
+function populateModel(){const config=state?.configured.find(p=>p.provider===$('provider').value);if(visitor){$('modelId').replaceChildren();for(const model of new Set([config?.model,...(config?.fallbackModels||[])].filter(Boolean))){const option=document.createElement('option');option.value=model;option.textContent=model;$('modelId').append(option);}}else $('modelId').value=config?.model||'';}
 function modelDialog(){
+  if(visitor)$('switchForm').hidden=!!sample||!state?.id;
   $('modelError').textContent=state?.error?.message||'Pause the run to change a role model.';
   $('provider').replaceChildren();for(const p of state?.configured||[]){const option=document.createElement('option');option.value=p.provider;option.textContent=p.provider+(p.configured?'':' — key not configured');option.disabled=!p.configured;$('provider').append(option);}
   $('currentModels').replaceChildren();for(const role of ['thinker','mentor','critic','auditor']){const pick=state?.selections[role]||{provider:defaultProviders[role],model:state?.configured.find(c=>c.provider===defaultProviders[role])?.model};const p=document.createElement('div');p.textContent=role+': '+pick.provider+' / '+(pick.model||'not configured')+' → backups: '+(state?.configured.find(c=>c.provider===pick.provider)?.fallbackModels?.join(' → ')||'disabled');$('currentModels').append(p);}
@@ -166,9 +167,11 @@ if(visitor){
  $('editMaxCycles').closest('label').firstChild.textContent='Fixed maximum cycles';
  $('limitForm').querySelector('[type=submit]').hidden=true;
  $('limitForm').querySelectorAll('p')[1].textContent='Five cycles per trial preserve the shared free API allowance. Extending runs is available only in the creator workspace. You can inspect and download your results after the limit is reached.';
- $('switchForm').hidden=true;
+ const trialModel=document.createElement('select');trialModel.id='modelId';trialModel.required=true;$('modelId').replaceWith(trialModel);
+ $('modelId').closest('label').firstChild.textContent='Configured trial model';
+ $('freeConfirm').parentElement.lastChild.textContent='I approve using this configured model for my trial.';
  $('models').querySelector('h2').textContent='Models used in this trial';
- $('models').querySelectorAll('p')[1].textContent='The four roles use the configured models and backups shown here. Visitors can view model information but cannot change providers or spend beyond the trial allowance. Pause and Resume remain available for recoverable errors.';
+ $('models').querySelectorAll('p')[1].textContent='Pause your live trial, choose a role, provider and configured model, then approve the change and Resume. Switching affects only your trial and does not reset its five-cycle allowance or shared daily budget. Recorded examples remain unchanged.';
  $('deleteRun').parentElement.hidden=true;$('deleteError').previousElementSibling.hidden=true;
  document.querySelector('.footnote').textContent='Private trial · expires after 24 hours';
 
