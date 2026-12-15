@@ -12,7 +12,15 @@ export async function publicRoute(request,env){
   if(env.PUBLIC_TRIAL_ENABLED!=='true')return json({error:'Live trials are not enabled. Explore a recorded run instead.'},503);
   if(request.headers.get('Origin')&&request.headers.get('Origin')!==url.origin)return json({error:'Origin rejected'},403);
   if(action==='start'&&request.method==='POST'){
-    let body;try{const raw=await request.text();if(raw.length>5000)return json({error:'Request too large'},413);body=trialInput(JSON.parse(raw));}catch(error){return json({error:error.message},400);}
+    let body;try{const raw=await request.text();if(raw.length>5000)return json({error:'Request too large'},413);const input=JSON.parse(raw);
+      if(input.exampleSlug){
+        if(!/^[a-z0-9][a-z0-9-]{0,60}$/.test(input.exampleSlug))throw new Error('Invalid sample.');
+        const catalog=await (await env.ASSETS.fetch(new Request(new URL('/examples/index.json',url)))).json();
+        if(!catalog.some(x=>x.slug===input.exampleSlug))throw new Error('Sample not found.');
+        const example=await (await env.ASSETS.fetch(new Request(new URL('/examples/'+input.exampleSlug+'.json',url)))).json();
+        if(typeof input.note!=='string'||input.note.length>3000||typeof input.topic!=='string'||input.topic.length>500||typeof input.pathId!=='string'||input.pathId.length>100)throw new Error('Invalid sample edits.');
+        body={example,note:input.note,topic:input.topic,pathId:input.pathId};
+      }else body=trialInput(input);}catch(error){return json({error:error.message},400);}
     const budget=env.PUBLIC_BUDGET.get(env.PUBLIC_BUDGET.idFromName('global'));
     const admitted=await budget.fetch(new Request('https://internal/admit',{method:'POST'}));if(!admitted.ok)return admitted;
     const token=crypto.randomUUID();

@@ -15,6 +15,24 @@ export class ResearchEngine {
     initializeExploration(this.state);this.state.frontier=[];
     this.store.commit(this.state,[{kind:'run',data:{topic:input.topic,seed:input.seed,mode:input.mode,purpose,maxCycles,created:this.state.created}}]);
   }
+  startExample(example,pathId,note='',topic=''){
+    if(this.state.id||this.busy)throw new Error('A trial already exists.');
+    const records=example.records||[],run=records.find(r=>r.kind==='run');
+    if(!run||!records.some(r=>r.kind==='branch'))throw new Error('This example has no full branch export.');
+    const cycle=Math.max(...records.filter(r=>r.kind==='branch').map(r=>r.cycle||0));
+    const s={...emptyState(),id:crypto.randomUUID(),topic:topic||run.topic,seed:run.seed,purpose:run.purpose||'research',mode:'live',status:'paused',created:new Date().toISOString(),cycle,maxCycles:cycle+5,trialStartCycle:cycle,delayMs:20000,messages:records.filter(r=>r.kind==='message').length};
+    const latest=new Map();for(const r of records)if(r.kind==='path')latest.set(r.id,{...structuredClone(r),explored:[]});
+    for(const r of records)if(r.kind==='branch'&&latest.has(r.pathId))latest.get(r.pathId).explored.push({cycle:r.cycle,changes:r.outputs?.thinker?.pathway?.changes||[],outcome:r.progress?'Proposal advanced':'No material progress',summary:short(r.outputs?.thinker?.pathway?.summary||r.solutionSummary||r.title,500)});
+    if(latest.size)s.exploration={version:1,paths:[...latest.values()],discoveryAttempts:3,blockSize:5,blockUsed:0,duplicates:[]};
+    initializeExploration(s,records.filter(r=>r.kind==='branch'));
+    const consumed=new Set(records.filter(r=>r.kind==='branch').map(r=>r.selectedPossibilityId));
+    const savedQueue=records.filter(r=>r.kind==='branch').flatMap(r=>r.childPossibilities||[]).filter(q=>!consumed.has(q.id));
+    if(savedQueue.length){s.exploration.queue=structuredClone(savedQueue);s.frontier=s.exploration.queue;}
+    const chosen=pathId?s.exploration.paths.find(p=>p.id===pathId):s.exploration.paths.at(-1);if(!chosen)throw new Error('Select a valid sample path.');
+    reopenPath(s,chosen.id,note?'Visitor guidance: '+note:'Revisit this sample and address its current unresolved objections.');
+    if(note)s.notes=[note];s.status='running';this.state=s;
+    this.store.commit(s,records.map(({kind,seq,...data})=>({kind,data:kind==='run'?{...data,topic:s.topic,mode:'live',created:s.created,maxCycles:s.maxCycles,sourceExample:example.title}:data})));
+  }
   pause(){this.state.status=this.busy?'pausing':'paused';this.store.commit(this.state);this.controller?.abort();}
   deleteHistory({run,confirmation},all=false){
     if(confirmation!==(all?'CLEAR ALL HISTORY':'DELETE RUN'))throw new Error('Confirm permanent deletion first.');

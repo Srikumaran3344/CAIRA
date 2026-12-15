@@ -23,7 +23,7 @@ export function auditQuality(q,proposal,inherited=[]){
   else open.push(objection);
  }
  for(const o of q.objections)if(o.status==='open'&&!open.some(x=>norm(x)===norm(o.objection)))open.push(o.objection);
- const calculations=q.calculations.map(c=>{const [a,b]=c.operands;const computed=c.operation==='add'?a+b:c.operation==='subtract'?a-b:c.operation==='multiply'?a*b:b===0?NaN:a/b;const passed=Number.isFinite(computed)&&Math.abs(computed-c.claimedResult)<=Math.max(1e-9,Math.abs(computed)*0.001);if(!passed)issues.push(`Arithmetic mismatch: ${c.claim}. Computed ${Number.isFinite(computed)?computed:'undefined'} ${c.unit}; proposal claims ${c.claimedResult} ${c.unit}.`);return {...c,computed:Number.isFinite(computed)?computed:null,passed};});
+ const calculations=q.calculations.map(c=>{const [a,b]=c.operands;const raw=c.operation==='add'?a+b:c.operation==='subtract'?a-b:c.operation==='multiply'?a*b:b===0?NaN:a/b;const computed=c.operation==='divide'&&/^(%|percent|percentage)$/i.test(c.unit.trim())?raw*100:raw;const passed=Number.isFinite(computed)&&Math.abs(computed-c.claimedResult)<=Math.max(1e-9,Math.abs(computed)*0.001);if(!passed)issues.push(`Arithmetic mismatch: ${c.claim}. Computed ${Number.isFinite(computed)?computed:'undefined'} ${c.unit}; proposal claims ${c.claimedResult} ${c.unit}.`);return {...c,computed:Number.isFinite(computed)?computed:null,passed};});
  const materialChange=q.materialChange&&quoted(q.changeEvidence);
  if(q.materialChange&&!materialChange)issues.push('Claimed improvement has no matching evidence in the proposal.');
  return {materialChange,complete:q.complete,changeEvidence:q.changeEvidence,resolved,open:[...new Set([...open,...issues])],issues,calculations,passed:issues.length===0};

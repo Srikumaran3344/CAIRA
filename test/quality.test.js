@@ -36,3 +36,5 @@ test('evidence matching tolerates typography without accepting invented paraphra
  assert.equal(auditQuality(q,"The student's follow-up task uses another town.").materialChange,true);
  assert.equal(auditQuality(q,'The student repeats the same question.').materialChange,false);
 });
+
+test("ratios expressed as percentages include the factor of 100",()=>{const q=audit();q.calculations=[{claim:"four out of twenty",operation:"divide",operands:[4,20],claimedResult:20,unit:"%"}];assert.equal(auditQuality(q,proposal).passed,true);q.calculations[0].claimedResult=30;assert.equal(auditQuality(q,proposal).passed,false);});

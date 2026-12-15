@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
 import {ResearchStore} from '../src/store.js';
 import {ResearchEngine} from '../src/engine.js';
 import {ProviderError} from '../src/providers.js';
@@ -8,6 +9,36 @@ import {researchAPI} from '../src/api.js';
 function setup(caller,env={}){const db=new DatabaseSync(':memory:');const sql={exec:(q,...a)=>a.length?db.prepare(q).run(...a):db.exec(q),rows:(q,...a)=>db.prepare(q).all(...a),transaction:fn=>{db.exec('BEGIN');try{fn();db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}}};const store=new ResearchStore(sql);const engine=new ResearchEngine(store,env,caller);return {db,store,engine};}
 const start=(engine,mode='demo')=>engine.start({topic:'Test topic',seed:'[S1] controlled observation',mode});
 const output=(decision='continue')=>({title:'Testable hypothesis',text:'Correction: distinguish observation from assumption.',decision,citations:['S1'],avenues:['A different test'],model:'test',provider:'TEST'});
+
+for(const slug of ['waste-ideas','solar-shading'])test('published '+slug+' retains its graph and can continue safely',async()=>{
+ const example=JSON.parse(readFileSync(new URL('../public/examples/'+slug+'.json',import.meta.url),'utf8'));
+ const {engine,store,db}=setup(async()=>output());
+ engine.startExample(example,'','Review the remaining objections.');
+ const original=example.records.filter(r=>r.kind==='branch');
+ assert.equal(engine.state.maxCycles,15);
+ assert.ok(store.list(engine.state.id,'branch').every(r=>r.seq<=example.records.length));
+ assert.deepEqual(store.export(engine.state.id).filter(r=>r.kind==='branch').map(r=>[r.id,r.parent]),original.map(r=>[r.id,r.parent]));
+ for(let i=0;i<24;i++)await engine.tick(Number.MAX_SAFE_INTEGER);
+ assert.equal(engine.state.cycle,15,JSON.stringify(engine.state.error));
+ assert.equal(engine.state.status,'completed');assert.equal(engine.state.calls,20);db.close();
+});
+
+test('sample continuation copies branch history and stops after five additional cycles',async()=>{
+ const original=setup();start(original.engine);for(let i=0;i<8;i++)await original.engine.tick(Number.MAX_SAFE_INTEGER);
+ const records=original.store.export(original.engine.state.id),example={title:'Recorded sample',records};
+ const snapshot=JSON.stringify(example),fork=setup();
+ assert.throws(()=>fork.engine.startExample(example,'missing'),/valid sample path/);
+ assert.equal(fork.engine.state.id,null);
+ fork.engine.startExample(example,'','Hi','My question');
+ assert.equal(fork.engine.state.cycle,2);assert.equal(fork.engine.state.maxCycles,7);
+ assert.notEqual(fork.engine.state.id,original.engine.state.id);
+ assert.equal(fork.store.export(fork.engine.state.id).filter(r=>r.kind==='branch').length,2);
+ fork.engine.caller=async()=>output();
+ for(let i=0;i<24;i++)await fork.engine.tick(Number.MAX_SAFE_INTEGER);
+ assert.equal(fork.engine.state.cycle,7,JSON.stringify(fork.engine.state.error));assert.equal(fork.engine.state.status,'completed');
+ assert.equal(fork.engine.state.calls,20);assert.equal(JSON.stringify(example),snapshot);
+ original.db.close();fork.db.close();
+});
 
 test('OpenRouter response failures stop after one repeated model pass and preserve completed roles',async()=>{
  let failures=0;const {engine,store,db}=setup(async(_env,role)=>{if(role!=='auditor')return output();failures++;throw new ProviderError('Unreadable API response',{provider:'OPENROUTER',role,kind:'transport',retryable:true,attemptCount:2,diagnostics:{httpStatus:200,responseType:'html',responseCharacters:50}});});

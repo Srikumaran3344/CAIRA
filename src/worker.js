@@ -9,7 +9,8 @@ export default {
   async fetch(request,env) {
     const url=new URL(request.url);
     if(url.pathname.startsWith('/trial-api/'))return publicRoute(request,env);
-    if(url.pathname==='/')return env.ASSETS.fetch(new Request(new URL('/showcase.html',url),request));
+    if(url.pathname==='/')return env.ASSETS.fetch(new Request(new URL('/index.html',url),request));
+    if(url.pathname==='/showcase.html')return Response.redirect(new URL('/',url),302);
     if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request);
     if(!env.APP_PASSWORD||env.APP_PASSWORD.length<20||env.APP_PASSWORD==='replace-with-a-long-random-password')return json({error:'Set a unique APP_PASSWORD of at least 20 characters on the server.'},503);
     if(request.headers.get('Authorization')!=='Bearer '+env.APP_PASSWORD)return json({error:'Incorrect app password.'},401);
@@ -42,7 +43,7 @@ export class PublicTrial extends ResearchCoordinator {
     if(action==='/api/start'&&this.engine.state.id)return json({error:'This trial already has a run.'},409);
     if(action==='/api/start'){
       const {trialInput}=await import('./public-trial.js');
-      try{const input=trialInput(await request.json());request=new Request(request.url,{method:'POST',body:JSON.stringify(input)});}catch(error){return json({error:error.message},400);}
+      try{const body=await request.json();if(body.example){this.engine.startExample(body.example,body.pathId,body.note,body.topic);await this.schedule();return json(this.engine.snapshot());}const input=trialInput(body);request=new Request(request.url,{method:'POST',body:JSON.stringify(input)});}catch(error){return json({error:error.message},400);}
     }else if(!this.engine.state.id)return json({error:'Trial not found'},404);
     return super.fetch(request);
   }

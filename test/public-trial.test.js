@@ -1,6 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {trialInput,publicRoute,PublicBudget,budgetHook} from '../src/public-trial.js';
+
+test('sample trials import only catalogued server assets and discard client overrides',async()=>{
+ let admitted=0,received;
+ const env={PUBLIC_TRIAL_ENABLED:'true',ASSETS:{fetch:async r=>new Response(JSON.stringify(new URL(r.url).pathname.endsWith('index.json')?[{slug:'approved'}]:{title:'Published',records:[]}))},PUBLIC_BUDGET:{idFromName:x=>x,get:()=>({fetch:async()=>{admitted++;return new Response('{}');}})},PUBLIC_TRIAL:{idFromName:x=>x,get:()=>({fetch:async r=>{received=await r.json();return new Response('{}');}})}};
+ const start=body=>publicRoute(new Request('https://site/trial-api/start',{method:'POST',body:JSON.stringify(body)}),env);
+ assert.equal((await start({exampleSlug:'private'})).status,400);assert.equal(admitted,0);
+ assert.equal((await start({exampleSlug:'../private'})).status,400);
+ assert.equal((await start({exampleSlug:'approved',note:'',topic:'',pathId:'',maxCycles:999,example:{title:'Injected'}})).status,200);
+ assert.equal(received.example.title,'Published');assert.equal(received.maxCycles,undefined);assert.equal(admitted,1);
+});
 test('trial ignores client cycle, mode and model overrides',()=>{const input=trialInput({topic:'Test',seed:'',purpose:'solution',maxCycles:999,mode:'demo',selections:{}});assert.equal(input.maxCycles,5);assert.equal(input.mode,'live');assert.equal(input.delayMs,20000);assert.equal(input.selections,undefined);assert.throws(()=>trialInput({topic:'Test',seed:'',purpose:'research'}));});
 test('public route blocks extensions and cannot access private workspace',async()=>{let calls=0;const env={PUBLIC_TRIAL_ENABLED:'true',PUBLIC_TRIAL:{idFromName:t=>t,get:()=>({fetch:async r=>{calls++;assert.equal(new URL(r.url).searchParams.has('run'),false);return new Response('{}');}})}};for(const action of ['limit','switch','reopen','export','step'])assert.equal((await publicRoute(new Request('https://site/trial-api/'+action,{method:'POST'}),env)).status,403);assert.equal(calls,0);assert.equal((await publicRoute(new Request('https://site/trial-api/state'),env)).status,401);await publicRoute(new Request('https://site/trial-api/reports?run=private',{headers:{Authorization:'Bearer 01234567-1234-4123-8123-012345678901'}}),env);assert.equal(calls,1);});
 test('daily admission and actual request counters persist and reset on UTC day',async()=>{let value;const storage={get:async()=>value,put:async(k,v)=>{value=v;}};const ctx={storage:{transaction:fn=>fn(storage)}};const budget=new PublicBudget(ctx,{PUBLIC_DAILY_TRIALS:'1',PUBLIC_DAILY_REQUESTS:'2'});const request=path=>budget.fetch(new Request('https://internal/'+path));assert.equal((await request('admit')).status,200);assert.equal((await request('admit')).status,429);assert.equal((await request('call')).status,200);assert.equal((await request('call')).status,200);assert.equal((await request('call')).status,429);value.day='2000-01-01';assert.equal((await request('admit')).status,200);assert.equal(value.calls,0);});

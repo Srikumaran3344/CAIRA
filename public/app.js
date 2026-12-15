@@ -1,7 +1,9 @@
+import {sampleView} from './sample-view.js';
 import {reportBody,reportHTML} from './report-view.js';
 import {createGraph} from './graph.js';
 const $=id=>document.getElementById(id);
-const visitor=new URLSearchParams(location.search).get('visitor')==='1';
+const visitor=(location.pathname==='/'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))||new URLSearchParams(location.search).get('visitor')==='1';
+let sample=null,sampleSlug='',sampleEdits={},sampleAdapter=null;
 const graph=createGraph((path)=>api(path));
 function workspace(view){$('desktop').hidden=view==='graph';$('graphView').hidden=view!=='graph';$('chatsTab').setAttribute('aria-selected',view==='chats');$('graphTab').setAttribute('aria-selected',view==='graph');if(view==='graph')graph.open();else arrange();}
 $('chatsTab').onclick=()=>workspace('chats');$('graphTab').onclick=()=>workspace('graph');
@@ -35,7 +37,11 @@ new ResizeObserver(arrange).observe($('desktop'));
 $('reset').onclick=()=>{layout=defaultLayout();arrange();persistLayout();};
 document.querySelectorAll('[data-focus]').forEach(b=>b.onclick=()=>preset(b.dataset.focus,'full'));
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-async function api(path,body){const response=await fetch((visitor?'/trial-api/':'/api/')+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const value=await response.json();if(!response.ok){if(response.status===401)token='';throw new Error(value.error||'Server request failed');}if(visitor&&path==='start'){token=value.token;sessionStorage.setItem('caira-public-trial',token);return value.state;}return value;}
+async function api(path,body){if(visitor&&sample&&path!=='start'){
+ if(path==='note'){sampleEdits.notes=[...(sampleEdits.notes||[]),body.text];saveSample();return sampleAdapter.state;}
+ if(body!==undefined)throw new Error('Recorded sample: use Continue sample to run AI on your own copy.');
+ return sampleAdapter.request(path);
+ }const response=await fetch((visitor?'/trial-api/':'/api/')+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const value=await response.json();if(!response.ok){if(response.status===401)token='';throw new Error(value.error||'Server request failed');}if(visitor&&path==='start'){sample=null;sampleAdapter=null;sessionStorage.removeItem('caira-sample-slug');token=value.token;sessionStorage.setItem('caira-public-trial',token);return value.state;}return value;}
 function status(text){$('status').textContent=text;$('status').title=text;}
 function alertUser(text,key){if(deliveredAlerts.has(key))return;deliveredAlerts.add(key);if('Notification'in window&&Notification.permission==='granted')new Notification('CAIRA research update',{body:text});}
 function render(s){
@@ -45,11 +51,12 @@ function render(s){
   status(s.status.toUpperCase()+(s.exploration?.activeId?' · focused path · '+s.exploration.blockUsed+'/5 cycles':s.exploration&&s.exploration.discoveryAttempts<3?' · exploring alternatives '+s.exploration.discoveryAttempts+'/3':'')+activity+(s.topic?' · '+s.topic:' · Start a research run'));
   $('limitOpen').disabled=!s.id;
   $('pause').disabled=!['running','pausing'].includes(s.status);$('resume').disabled=!s.id||['running','pausing'].includes(s.status);$('inject').disabled=!['paused','blocked','completed','exhausted'].includes(s.status);
-  if(visitor){for(const id of ['modelsOpen','treeOpen','reportsOpen'])$(id).disabled=false;$('resume').disabled=!s.id||['running','pausing','completed','exhausted'].includes(s.status)||s.cycle>=5;$('setupForm').querySelector('[type=submit]').disabled=!!s.id;}
+  if(visitor){for(const id of ['modelsOpen','treeOpen','reportsOpen'])$(id).disabled=false;$('resume').disabled=!s.id||['running','pausing','completed','exhausted'].includes(s.status)||s.cycle>=s.maxCycles;$('setupForm').querySelector('[type=submit]').disabled=!sample&&['running','pausing'].includes(s.status);$('continueSample').hidden=!sample;$('returnTrial').hidden=!token||!sample;if(sample){$('resume').disabled=true;$('pause').disabled=true;$('counter').textContent='RECORDED SAMPLE · '+s.cycle+' cycles · local edits only';}}
+  if(visitor){$('retry').disabled=!!sample||s.cycle>=s.maxCycles;if(!sample&&s.trialStartCycle)$('counter').textContent=(s.cycle-s.trialStartCycle)+' / 5 new cycles · '+s.trialStartCycle+' recorded cycles · '+s.calls+' API attempts';}
   $('quota').hidden=!s.error;$('quotaText').textContent=s.error?.message||'';
   if(s.status==='blocked')alertUser(s.error?.message||'Research stopped',s.error?.time||s.status);
   if(s.status==='exhausted')alertUser('All paths are finished or parked. Review outcomes, or reopen a path with new evidence.','exhausted-'+s.id+'-'+s.cycle);
-  if(s.status==='completed')alertUser('Cycle limit reached. Extend it and Resume to continue.','completed-'+s.id+'-'+s.cycle);
+  if(s.status==='completed')alertUser(visitor?'Trial limit reached. Your results are ready to inspect and download.':'Cycle limit reached. Extend it and Resume to continue.','completed-'+s.id+'-'+s.cycle);
   if(s.candidates>0)alertUser('A reviewed candidate has been archived. Check its report.','candidate-'+s.id+'-'+s.candidates);
   const signature=s.id+':'+s.messages+':'+s.recent.at(-1)?.seq;
   if(signature!==lastSignature){
@@ -61,7 +68,7 @@ function render(s){
     }
   }
 }
-async function refresh(){if(!token||polling)return;polling=true;try{render(await api('state'));}catch(error){status(error.message+' — the server may still be researching. Reconnect to check.');}finally{polling=false;}}
+async function refresh(){if((!token&&!sample)||polling)return;polling=true;try{render(await api('state'));}catch(error){status(error.message+' — the server may still be researching. Reconnect to check.');}finally{polling=false;}}
 async function action(name,body={}){try{render(await api(name,body));return true;}catch(error){status(error.message);return false;}}
 $('settings').onclick=()=>{$('setupError').textContent='';$('setup').showModal();};
 $('unlock').onclick=async()=>{token=$('password').value;try{render(await api('state'));$('setupError').textContent='Connected. You can close this dialog to monitor the current run.';}catch(e){$('setupError').textContent=e.message;}};
@@ -124,12 +131,29 @@ $('downloadReport').onclick=()=>{if(reportData)downloadHTML(reportData,reportDat
 $('pathHistory').onclick=()=>{if(reportData?.detail){$('reportPreview').innerHTML=reportBody({...reportData,includeHistory:true});}};
 $('reopenForm').onsubmit=async e=>{e.preventDefault();try{render(await api('reopen',{pathId:reportData.paths[0].id,reason:$('reopenReason').value}));$('reopenError').textContent='Path reopened. Close this dialog and Resume to continue.';}catch(error){$('reopenError').textContent=error.message;}};
 $('report').onclick=async()=>{try{let data;if(recordKind==='report')data=reportData;else{const run=$('archiveRun').value||state.id;const overview=await api('reports?run='+encodeURIComponent(run));const path=selectedRecord?.pathId||overview.pathIndex.find(p=>p.lastCycle===selectedRecord?.cycle)?.id;data=path?await api('reports?run='+encodeURIComponent(run)+'&path='+encodeURIComponent(path)):overview;}if(!data)throw new Error('Load a report first.');$('paper').innerHTML='<main>'+reportBody(data)+'</main>';window.print();}catch(error){status(error.message);}};
-async function connect(){if(visitor){if(token)await refresh();else{$('setup').showModal();status('Visitor workspace · up to five cycles per trial.');}return;}try{const response=await fetch('/api/local-session');const session=await response.json();if(session.token)token=session.token;}catch{}if(token)await refresh();else{$('setup').showModal();status('Enter APP_PASSWORD to connect.');}}
+async function connect(){if(visitor){await loadSamples();const saved=sessionStorage.getItem('caira-sample-slug');if(saved){try{await openSample(saved);return;}catch{sessionStorage.removeItem('caira-sample-slug');}}if(token)await refresh();else{$('examplesDialog').showModal();status('Explore a sample or start a new five-cycle trial.');}return;}try{const response=await fetch('/api/local-session');const session=await response.json();if(session.token)token=session.token;}catch{}if(token)await refresh();else{$('setup').showModal();status('Enter APP_PASSWORD to connect.');}}
+function saveSample(){localStorage.setItem('caira-sample-edits-'+sampleSlug,JSON.stringify(sampleEdits));sampleAdapter=sampleView(sample,sampleSlug,sampleEdits);lastSignature='';}
+async function openSample(slug){
+ const response=await fetch('/examples/'+encodeURIComponent(slug)+'.json');if(!response.ok)throw new Error('Sample unavailable.');
+ sample=await response.json();sampleSlug=slug;try{sampleEdits=JSON.parse(localStorage.getItem('caira-sample-edits-'+slug))||{};}catch{sampleEdits={};}
+ sampleAdapter=sampleView(sample,slug,sampleEdits);sessionStorage.setItem('caira-sample-slug',slug);render(sampleAdapter.state);
+ $('sampleEdits').hidden=false;$('sampleTopic').value=sampleAdapter.state.topic;$('sampleNotes').value=(sampleEdits.notes||[]).join('\n');$('sampleInfo').textContent=sample.description+' Recorded mode: '+sample.report.purpose+'.';
+ $('samplePath').replaceChildren();for(const p of sample.report.pathIndex){const o=document.createElement('option');o.value=p.id;o.textContent=p.title+' · '+p.status;$('samplePath').append(o);}
+ if(sampleEdits.pathId)$('samplePath').value=sampleEdits.pathId;
+ $('examplesDialog').close();
+}
+async function loadSamples(){try{const items=await (await fetch('/examples/index.json')).json();$('sampleList').replaceChildren();for(const item of items){const b=document.createElement('button');b.textContent=item.title;b.onclick=()=>openSample(item.slug).catch(e=>$('sampleError').textContent=e.message);$('sampleList').append(b);}if(!items.length)$('sampleList').textContent='Full recorded examples are being prepared. You can start a live trial now.';}catch{$('sampleList').textContent='Examples unavailable. You can start a live trial.';}}
+$('examplesOpen').onclick=()=>$('examplesDialog').showModal();
+$('sampleNew').onclick=()=>{$('examplesDialog').close();$('setup').showModal();};
+$('sampleEdits').onsubmit=e=>{e.preventDefault();sampleEdits={topic:$('sampleTopic').value,notes:[$('sampleNotes').value].filter(Boolean),pathId:$('samplePath').value};saveSample();render(sampleAdapter.state);$('sampleInfo').textContent='Saved only in this browser. Original sample unchanged.';};
+$('resetSample').onclick=()=>{if(!confirm('Reset your local edits? The original recorded sample stays available.'))return;localStorage.removeItem('caira-sample-edits-'+sampleSlug);openSample(sampleSlug);};
+$('continueSample').onclick=async()=>{if(!sample)return;if(!confirm('Create your own live continuation for up to five additional cycles? This sends your edits and sample context to the configured AI providers.'))return;try{const next=await api('start',{exampleSlug:sampleSlug,pathId:sampleEdits.pathId||$('samplePath').value,note:(sampleEdits.notes||[]).join('\n'),topic:sampleEdits.topic||sample.report.topic});render(next);}catch(e){status(e.message);}};
+$('returnTrial').onclick=async()=>{sample=null;sampleAdapter=null;sessionStorage.removeItem('caira-sample-slug');await refresh();};
 if(visitor){
  document.title='CAIRA Visitor Workspace';
  for(const id of ['limitOpen','modelsOpen','treeOpen','reportsOpen','resume','pause','inject'])$(id).disabled=true;
  document.querySelector('.brand span').textContent='Visitor research workspace · 5-cycle trial';
- $('settings').textContent='Trial information';$('reportsOpen').textContent='Reports / Downloads';
+ $('settings').textContent='New run / Settings';$('examplesOpen').hidden=false;$('reportsOpen').textContent='Reports / Downloads';
  for(const id of ['password','mode','delay','maxCycles'])$(id).closest('label').hidden=true;
  $('unlock').hidden=true;$('mode').value='live';$('maxCycles').value='5';$('seed').maxLength=3000;
  $('topic').value='';$('seed').value='';
@@ -147,7 +171,7 @@ if(visitor){
  $('models').querySelectorAll('p')[1].textContent='The four roles use the configured models and backups shown here. Visitors can view model information but cannot change providers or spend beyond the trial allowance. Pause and Resume remain available for recoverable errors.';
  $('deleteRun').parentElement.hidden=true;$('deleteError').previousElementSibling.hidden=true;
  document.querySelector('.footnote').textContent='Private trial · expires after 24 hours';
- const back=document.createElement('a');back.href='/';back.textContent='Showcase';back.style.color='#a4e5c7';document.querySelector('nav').append(back);
+
 }
 await connect();arrange();
 setInterval(()=>refresh(),2500);

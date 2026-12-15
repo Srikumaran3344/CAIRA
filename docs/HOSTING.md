@@ -2,7 +2,7 @@
 
 ## Recommended hackathon access
 
-Publish a sanitized repository and an accessible video of a real Live run, with screenshots and a sample report. Clearly label Demo recordings as scripted. The [event checklist](https://ai-openbuild.devpost.com/) requires a demonstration; it strongly encourages a public demo, viewable prototype or repository, but does not require unrestricted live access to the creator's API keys.
+Publish an accessible demo or visual walkthrough with real examples and credits, following the [Silicon Valley Buildathon checklist](BUILDATHON_CHECKLIST.md). Clearly label scripted Demo recordings. Do not expose API keys; live visitor calls are made by the server.
 
 The deployed home page now offers selected recorded runs and password-free Live trials. Each trial has a separate workspace and a server-enforced maximum of **five cycles per run because free API credits are limited**. This is not a per-person identity limit: visitors can request another run if shared daily capacity remains.
 
@@ -79,7 +79,7 @@ npm.cmd run check:publish
 
 This adds the example to `public/examples/` and its index. Review the resulting files before committing/deploying. The public page shows it as a recorded run, includes its actual mode, offers its overview and path reports, and lets visitors read the recorded conversation. Repeat for other selected runs. Do not publish a scripted run as a live-model result. The gallery remains honestly empty until you add examples.
 
-For a local gallery preview, start the local server and open `http://localhost:8787/showcase.html`. Public Live trials require the Cloudflare deployment; use the creator workspace for local live work.
+For a local sample preview, open `http://localhost:8787/index.html?visitor=1`. Public live trials require Cloudflare; use the creator workspace for local live work.
 
 ## Update or stop hosted execution
 
@@ -93,6 +93,6 @@ Pause a running session before deploying an update. Run tests and `npm.cmd run d
 - Sanitized output report and exact model IDs used in the recording.
 - Optional prototype URL with an accurate description of its access requirements. Do not describe a locked live site as an unrestricted public demo.
 
-No Cloudflare deployment or public publication was performed by preparing this guide.
+The full visitor workspace, two selected sample exports and quick-guide PDF were deployed on December 15, 2026. Keep the repository in sync before the next GitHub-triggered deployment.
 
-Visitors enter the shared workspace at `/index.html?visitor=1`, or are taken there after starting a trial on the showcase. They receive the same resizable three-panel layout, graph with branch inspection, reports, path histories, JSON/HTML downloads, PDF printing, pause/resume and paused notes. Cycle and model tabs explain the fixed allowance and show model information without editing controls. Public API routes enforce the five-cycle cap and isolate all reads/exports to the token’s trial, regardless of supplied run IDs. Deletion, model switching, reopening and cycle extensions remain creator-only. The creator workspace remains `/index.html` without the visitor parameter.
+Visitors enter the full workspace directly at `/` or `/index.html?visitor=1`; the former showcase URL redirects home. They receive the resizable panels, graph, reports, histories and downloads. Examples are read-only originals with browser-local question/notes edits. Continue sample creates an isolated trial with five additional cycles and reconstructed graph/history. Models are view-only for visitors; changing providers, extending cycles and deleting creator history remain protected. Public reads are scoped to the trial token. The creator workspace remains `/index.html` without the visitor parameter.

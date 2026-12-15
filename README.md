@@ -5,7 +5,7 @@ A persistent four-role research loop: thinker → mentor → critic → auditor.
 
 Start with [SETUP.md](SETUP.md) for keys, GitHub and hosting, or [docs/PROJECT.md](docs/PROJECT.md) for architecture.
 
-For submission preparation, see the [release checklist](docs/RELEASE_CHECKLIST.md), [Devpost draft and credits](docs/SUBMISSION_DRAFT.md), and [hosting guide](docs/HOSTING.md). Demo mode is scripted; Live mode uses provider APIs. The creator workspace is private; the hosted public page offers selected recorded runs and isolated live trials capped at five cycles to preserve free API credits. Public trials require explicit activation and share a daily budget.
+For submission preparation, see the [Silicon Valley Buildathon checklist](docs/BUILDATHON_CHECKLIST.md), [Devpost draft and credits](docs/SUBMISSION_DRAFT.md), and [hosting guide](docs/HOSTING.md). The [quick guide](public/guide.pdf) explains the controls. Demo mode is scripted; Live mode uses provider APIs. The creator workspace is private; the hosted public page opens the full workspace with two recorded runs and isolated trials capped at five new cycles. Public trials are enabled and share a daily budget of two starts and 60 provider attempts.
 
 ```powershell
 npm.cmd run dev

@@ -2,9 +2,9 @@
 
 ## 1. Confirm eligibility and deadline
 
-CAIRA fits the AI prototype brief. The creator reports a 30 November 2026 start and solo student participation. Confirm the applicable age and geographic requirements on [the event page](https://ai-openbuild.devpost.com/). Project fit does not certify personal eligibility.
+For the current submission, use [BUILDATHON_CHECKLIST.md](BUILDATHON_CHECKLIST.md). Sri Kumaran reports a 30 November 2026 start and solo student participation. Confirm geographic eligibility on [Silicon Valley Buildathon](https://silicon-valley-buildathon.devpost.com/). Project fit does not certify personal eligibility.
 
-The [official deadline](https://ai-openbuild.devpost.com/details/dates) is **10 December 2026, 11:45 p.m. EST**, equivalent to **11 December 2026, 12:45 p.m. Singapore time**. Submit ahead of that time. The [rules](https://ai-openbuild.devpost.com/rules) require crediting existing components and disclosing AI assistance and event-period work.
+The [official deadline](https://silicon-valley-buildathon.devpost.com/) is **15 December 2026, 11:45 p.m. EST**, equivalent to **16 December 2026, 12:45 p.m. Singapore time**. The [rules](https://silicon-valley-buildathon.devpost.com/rules) require crediting reused components and original event-period work. ChatGPT/Codex assistance is disclosed in the submission draft.
 
 ## 2. Run final tests and collect real evidence
 
